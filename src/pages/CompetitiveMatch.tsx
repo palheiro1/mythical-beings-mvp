@@ -10,11 +10,14 @@ import DuelInvitation from '../components/competition/DuelInvitation.js';
 import { ArenaButton, PageShell, Panel } from '../components/ui/index.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { useCompetitiveMatch } from '../hooks/useCompetitiveMatch.js';
+import { useTranslation, Trans } from 'react-i18next';
 import {
   competitive,
-  competitiveError,
+  competitiveErrorCode,
+  competitiveErrorKey,
   competitiveWalletConfig,
   formatGem,
+  type CompetitiveErrorCode,
   type WisdomMatchView,
 } from '../services/competitiveService.js';
 
@@ -39,9 +42,10 @@ function Preparation({
   serverNow: string;
   refresh: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<string[]>([]),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
+    [error, setError] = useState<CompetitiveErrorCode | ''>(''),
     [acknowledged, setAcknowledged] = useState(false),
     [txHash, setTxHash] = useState(''),
     [deferredCards, setDeferredCards] = useState<{ cardId: string; amount: string }[] | null>(null),
@@ -68,7 +72,7 @@ function Preparation({
       await operation();
       await refresh();
     } catch (e) {
-      setError(competitiveError(e));
+      setError(competitiveErrorCode(e));
     } finally {
       setBusy(false);
     }
@@ -104,13 +108,13 @@ function Preparation({
   const outcomeFinished = match.status === 'finished';
   return (
     <Panel className="space-y-4 p-6">
-      {match.roomRules && <p>{match.turnSeconds} seconds per turn</p>}
+      {match.roomRules && <p>{t('duels.secondsPerTurn', { seconds: match.turnSeconds ?? '' })}</p>}
       {match.status === 'waiting' && match.mode === 'casual' ? <DuelInvitation matchId={match.matchId} retryListing={navigationState?.retryListing === true} /> : null}
       {match.status === 'waiting' && match.mode === 'wager' ? (
         <>
-          <h2 className="text-2xl font-bold">Convida um adversário</h2>
+          <h2 className="text-2xl font-bold">{t('match.inviteHeading')}</h2>
           <label className="block">
-            Ligação da sala
+            {t('match.roomLink')}
             <input
               className="mt-2 w-full rounded border border-white/20 bg-slate-950 p-3"
               readOnly
@@ -123,32 +127,34 @@ function Preparation({
       {match.status === 'confirming' ? (
         <>
           <p>
-            Accept this duel within <Countdown deadline={match.deadline} serverNow={serverNow} />.
+            <Trans
+              i18nKey="match.acceptIn"
+              components={{ countdown: <Countdown deadline={match.deadline} serverNow={serverNow} /> }}
+            />
           </p>
           <ArenaButton
             disabled={match.accepted || busy}
             onClick={() => void run(() => competitive.queue('queue_accept', { matchId: match.matchId }))}
           >
-            Accept duel
+            {t('match.accept')}
           </ArenaButton>
         </>
       ) : null}
       {match.mode === 'wager' ? (
         <>
           {!cardOnly && <p className="text-lg">
-            Aposta por jogador:{' '}
+            {t('match.stakeLabel')}{' '}
             <strong>{formatGem(match.stakeAtomic ?? '0', match.tokenDecimals ?? 18)} GEM</strong>
           </p>}
           {!polygonWallet ? (
             <ArenaButton loading={busy} onClick={() => void run(connectPolygonWallet)}>
-              Associar carteira Polygon
+              {t('wager.linkWallet')}
             </ArenaButton>
           ) : null}
           {match.status === 'depositing' ? (
             <>
               <p>
-                {cardOnly ? 'Ao entrar, aceitas que uma das três criaturas escolhidas será entregue ao vencedor em caso de derrota.' : <>Se perderes, perdes a aposta GEM e uma das três cartas utilizadas. Perder a última cópia pode
-                deixar a carteira abaixo do mínimo para outro duelo. A liga gratuita continua disponível.</>}
+                {cardOnly ? t('match.depositRiskCard') : t('match.depositRiskGems')}
               </p>
               {!match.deposited ? (
                 <label className="flex gap-3">
@@ -157,7 +163,7 @@ function Preparation({
                     checked={acknowledged}
                     onChange={(e) => setAcknowledged(e.target.checked)}
                   />
-                  {cardOnly ? 'Compreendo que uma das minhas três cartas está em risco.' : 'Compreendo a aposta e a possível perda de uma carta.'}
+                  {cardOnly ? t('match.acknowledgeCard') : t('match.acknowledgeGems')}
                 </label>
               ) : null}
               <ArenaButton
@@ -165,28 +171,28 @@ function Preparation({
                 disabled={!polygonWallet || match.deposited || !acknowledged}
                 onClick={() => void run(() => transact('deposit'))}
               >
-                {match.deposited ? 'Entrada confirmada' : cardOnly ? 'Confirmar entrada Hardcore' : 'Depositar GEM'}
+                {match.deposited ? t('match.deposited') : cardOnly ? t('match.depositHardcore') : t('match.depositGems')}
               </ArenaButton>
               <p>
-                {match.opponentDeposited ? 'O adversário confirmou a entrada.' : 'À espera do adversário.'}
+                {match.opponentDeposited ? t('match.opponentDeposited') : t('match.waitingOpponentDeposit')}
               </p>
             </>
           ) : null}
           {match.status === 'locking' ? (
             <>
-              <p>As duas equipas estão fechadas. Cada jogador bloqueia agora as suas três cartas.</p>
-              {cardOnly && <p>Cartas em risco: {match.selection?.map(id => creatures.find(c => c.id === id)?.name ?? id).join(', ')}.</p>}
+              <p>{t('match.teamsLocked')}</p>
+              {cardOnly && <p>{t('match.cardsAtRisk', { cards: match.selection?.map(id => creatures.find(c => c.id === id)?.name ?? id).join(', ') ?? '' })}</p>}
               <ArenaButton
                 loading={busy}
                 disabled={match.locked}
                 onClick={() => void run(() => transact('lock'))}
               >
-                {match.locked ? 'Cartas bloqueadas' : 'Bloquear as três cartas'}
+                {match.locked ? t('match.locked') : t('match.lockCards')}
               </ArenaButton>
               <p>
                 {match.opponentLocked
-                  ? 'Cartas do adversário confirmadas.'
-                  : 'À espera do bloqueio do adversário.'}
+                  ? t('match.opponentLocked')
+                  : t('match.waitingOpponentLock')}
               </p>
             </>
           ) : null}
@@ -205,16 +211,16 @@ function Preparation({
                   )
                 }
               >
-                Receber liquidação ou reembolso
+                {t('match.settle')}
               </ArenaButton>
             </div>
           ) : null}
           {['finalized', 'refunded'].includes(match.settlementStatus) ? (
             <div className="space-y-3">
               <p role="status">
-                {match.settlementStatus === 'refunded' ? 'Reembolso confirmado.' : 'Liquidação confirmada.'}
+                {match.settlementStatus === 'refunded' ? t('match.refunded') : t('match.settled')}
               </p>
-              <p>Se a tua carteira não conseguiu receber alguma carta, podes levantá-la separadamente.</p>
+              <p>{t('match.deferredIntro')}</p>
               <ArenaButton
                 variant="ghost"
                 loading={busy}
@@ -225,15 +231,15 @@ function Preparation({
                   })
                 }
               >
-                Verificar cartas por receber
+                {t('match.checkDeferred')}
               </ArenaButton>
               {deferredCards?.length === 0 ? (
-                <p role="status">Não tens cartas pendentes neste duelo.</p>
+                <p role="status">{t('match.noDeferred')}</p>
               ) : null}
               {deferredCards && deferredCards.length > 0 ? (
                 <>
                   <label className="block">
-                    Carteira para receber as cartas (vazio para usar a carteira ligada)
+                    {t('match.recipientLabel')}
                     <input
                       className="mt-2 w-full rounded border border-white/20 bg-slate-950 p-3"
                       value={cardRecipient}
@@ -241,7 +247,7 @@ function Preparation({
                       placeholder="0x…"
                     />
                   </label>
-                  <p>Usa uma carteira tua que aceite estas cartas. Confirma o endereço antes de autorizar.</p>
+                  <p>{t('match.recipientHint')}</p>
                   {deferredCards.map(({ cardId, amount }) => (
                     <ArenaButton
                       key={cardId}
@@ -256,15 +262,14 @@ function Preparation({
                         })
                       }
                     >
-                      Levantar uma cópia da carta {cardId} ({amount} por receber)
+                      {t('match.claimCard', { card: cardId, amount })}
                     </ArenaButton>
                   ))}
                 </>
               ) : null}
               {cardClaimHash ? (
                 <p role="status" className="break-all">
-                  Levantamento enviado: {cardClaimHash}. Volta a verificar as cartas após a confirmação da
-                  rede.
+                  {t('match.claimSent', { hash: cardClaimHash })}
                 </p>
               ) : null}
             </div>
@@ -272,10 +277,10 @@ function Preparation({
           {txHash ? (
             <div className="space-y-2">
               <p className="break-all text-sm">
-                Transação enviada: {txHash}. A confirmação final da rede pode demorar.
+                {t('match.txSent', { hash: txHash })}
               </p>
               <ArenaButton variant="ghost" loading={busy} onClick={() => void run(retryReceipt)}>
-                Verificar confirmação
+                {t('match.checkConfirmation')}
               </ArenaButton>
             </div>
           ) : null}
@@ -284,12 +289,15 @@ function Preparation({
       {match.status === 'selecting' ? (
         <>
           <h2 className="text-2xl font-bold">
-            Choose three creatures · <Countdown deadline={match.deadline} serverNow={serverNow} />
+            <Trans
+              i18nKey="match.selectionHeading"
+              components={{ countdown: <Countdown deadline={match.deadline} serverNow={serverNow} /> }}
+            />
           </h2>
-          <p>Your team stays hidden until both players confirm. Once you confirm your team, your choices are final.</p>
-          <p>When both teams are ready, anyone can watch the board. Your hand stays private. Each turn lasts {match.turnSeconds ?? 30} seconds. Missing two of your turns in a row without a move loses the duel.</p>
-          <p>Open a card to read its ability and Wisdom cycle. Choose your three creatures below.</p>
-          <section className="wd wd-selection-grid rounded-xl p-4" aria-label="Available creatures">
+          <p>{t('match.selectionIntro1')}</p>
+          <p>{t('match.selectionIntro2', { seconds: match.turnSeconds ?? 30 })}</p>
+          <p>{t('match.selectionIntro3')}</p>
+          <section className="wd wd-selection-grid rounded-xl p-4" aria-label={t('match.selectionGridAria')}>
             {(match.offer ?? []).map((id) => {
               const card = creatures.find((creature) => creature.id === id);
               if (!card) return null;
@@ -307,35 +315,35 @@ function Preparation({
                     className="wd-button"
                     disabled={Boolean(match.selection) || busy || (!chosen && selected.length === 3)}
                     aria-pressed={chosen}
-                    aria-label={`Select ${card.name}`}
+                    aria-label={t('match.selectAria', { card: card.name })}
                     onClick={() =>
                       setSelected((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
                     }
                   >
-                    {chosen ? 'Selected' : 'Choose creature'}
+                    {chosen ? t('match.selected') : t('match.chooseCreature')}
                   </button>
                 </article>
               );
             })}
           </section>
-          <CardDetailOverlay card={inspectedCard} open={!!inspectedCard} onClose={closeInspection} contextLabel="Team selection" />
+          <CardDetailOverlay card={inspectedCard} open={!!inspectedCard} onClose={closeInspection} contextLabel={t('match.contextLabel')} />
           <ArenaButton
             loading={busy}
             disabled={Boolean(match.selection) || selected.length !== 3}
             onClick={() => void run(() => match.roomRules && match.mode === 'league' ? competitive.invoke('league', { action: 'ranked_select', boardProtocol: 1, matchId: match.matchId, creatureIds: selected }) : competitive.selection(match.matchId, selected))}
           >
-            {match.selection ? 'Team confirmed' : 'Confirm team'}
+            {match.selection ? t('match.teamConfirmed') : t('match.confirmTeam')}
           </ArenaButton>
-          <p>{match.opponentSelected ? 'Your opponent confirmed their team.' : 'Waiting for your opponent to choose a team.'}</p>
+          <p>{match.opponentSelected ? t('match.opponentConfirmed') : t('match.waitingTeam')}</p>
         </>
       ) : null}
       {['preparing', 'initializing'].includes(match.status) ? (
-        <p role="status">Preparing the duel…</p>
+        <p role="status">{t('match.preparing')}</p>
       ) : null}
       {match.status === 'cancelled' ? (
         <p>
-          This duel was cancelled before play and does not count toward the standings.
-          {match.mode === 'wager' ? ' Deposited funds will be refunded.' : ''}
+          {t('match.cancelled')}
+          {match.mode === 'wager' ? t('match.cancelledRefundSuffix') : ''}
         </p>
       ) : null}
       {['waiting', 'depositing', 'selecting', 'locking'].includes(match.status) && match.mode !== 'league' && !challengeMatchId(match) ? (
@@ -344,12 +352,12 @@ function Preparation({
           loading={busy}
           onClick={() => void run(() => competitive.cancelPreparation(match.matchId))}
         >
-          {match.mode === 'casual' ? 'Cancel duel' : 'Cancelar preparação'}
+          {match.mode === 'casual' ? t('match.cancel') : t('match.cancelPreparation')}
         </ArenaButton>
       ) : null}
       {error ? (
         <p role="alert" className="text-red-200">
-          {error}
+          {t(competitiveErrorKey(error))}
         </p>
       ) : null}
     </Panel>
@@ -361,6 +369,7 @@ function challengeMatchId(match: WisdomMatchView | undefined) {
 }
 
 export default function CompetitiveMatch() {
+  const { t } = useTranslation();
   const { matchId = '' } = useParams(),
     { user } = useAuth();
   const { data, error, sending, retryable, refresh, submit } = useCompetitiveMatch(matchId, user?.id ?? '');
@@ -378,32 +387,32 @@ export default function CompetitiveMatch() {
   if (projection && user && data && data.match.status !== 'cancelled') {
     return <>
       <ChallengeArena key={matchId} projection={projection} playerId={user.id} lobbyPath={lobbyPath} casualDuel={casualDuel} callControls={callControls} ratingResult={data.match.ratingResult}
-        sending={sending} retryable={retryable} error={error} send={submit} />
+        sending={sending} retryable={retryable} error={error ? t(competitiveErrorKey(error)) : ''} send={submit} />
       {projection.outcome && data.match.mode === 'wager' && <PageShell><Preparation match={data.match} serverNow={data.serverNow} refresh={refresh} /></PageShell>}
     </>;
   }
   return (
     <PageShell contentClassName="space-y-5">
       <Link className="text-cyan-200" to={casualDuel || challengeId ? lobbyPath : '/competition'}>
-        {casualDuel ? '← Player duels' : challengeId ? '← Challenge standings' : '← Game modes'}
+        {casualDuel ? t('match.backDuels') : challengeId ? t('match.backChallenge') : t('match.backModes')}
       </Link>
       <h1 className="text-3xl font-bold">
-        {!data ? 'Duel' : challengeId ? 'Weekly Challenge duel' : data.match.mode === 'league'
-          ? 'Partida da liga'
+        {!data ? t('match.titleFallback') : challengeId ? t('competitive.mode.weeklyTitle') : data.match.mode === 'league'
+          ? t('competitive.mode.league')
           : data?.match.mode === 'wager'
-            ? 'Duelo com aposta'
-            : 'Casual duel'}
+            ? t('competitive.mode.wager')
+            : t('competitive.mode.casual')}
       </h1>
       {callControls}
-      {!data ? <p>Loading your duel…</p> : null}
+      {!data ? <p>{t('match.loading')}</p> : null}
       {error ? (
         <p role="alert" className="rounded border border-red-400/40 bg-red-950/40 p-3 text-red-100">
-          {error}
+          {t(competitiveErrorKey(error))}
         </p>
       ) : null}
       {retryable ? (
         <ArenaButton loading={sending} onClick={() => void submit()}>
-          Check submitted move
+          {t('match.checkMove')}
         </ArenaButton>
       ) : null}
       {data && (!projection || (projection.outcome && data.match.mode === 'wager')) ? (

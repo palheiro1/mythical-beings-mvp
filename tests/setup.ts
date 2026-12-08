@@ -3,10 +3,26 @@ import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { webcrypto } from 'node:crypto';
+import { i18n, i18nReady } from '../src/i18n/i18n.js';
+import { DEFAULT_LOCALE } from '../src/i18n/locales/index.js';
+
+// Initialize the shared i18next instance before any test module renders. Components
+// rendered without an explicit <I18nextProvider> then get English translations from the
+// default locale, so existing tests keep asserting English copy without wrappers.
+await i18nReady;
 
 // Cleanup after each test case (e.g. clearing jsdom)
 afterEach(() => {
   cleanup();
+});
+
+// Language switches must never leak between tests: every test starts in English and
+// with the document metadata the static HTML ships.
+afterEach(async () => {
+  if (i18n.language !== DEFAULT_LOCALE) await i18n.changeLanguage(DEFAULT_LOCALE);
+  document.documentElement.lang = DEFAULT_LOCALE;
+  document.title = '';
+  document.querySelector('meta[name="description"]')?.setAttribute('content', '');
 });
 
 // Mock Supabase

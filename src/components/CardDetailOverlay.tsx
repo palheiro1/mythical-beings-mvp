@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Creature, Knowledge } from '../game/types.js';
 import DigitalCardFace from './DigitalCardFace.js';
 import { getCardPresentation } from '../utils/digitalCards.js';
+import { localizeCardName } from '../i18n/engineText.js';
 
 interface CardDetailOverlayProps {
   card: Creature | Knowledge | null;
@@ -14,6 +16,7 @@ interface CardDetailOverlayProps {
 }
 
 const CardDetailOverlay: React.FC<CardDetailOverlayProps> = ({ card, open, onClose, contextLabel, showBack = false }) => {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
@@ -78,7 +81,7 @@ const CardDetailOverlay: React.FC<CardDetailOverlayProps> = ({ card, open, onClo
 
   if (!open || !card || typeof document === 'undefined') return null;
 
-  const presentation = getCardPresentation(card);
+  const presentation = getCardPresentation(card, undefined, t);
 
   return createPortal(
     <div
@@ -93,18 +96,18 @@ const CardDetailOverlay: React.FC<CardDetailOverlayProps> = ({ card, open, onClo
         <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 rounded-lg bg-[#09151e] p-1">
           <div>
             {contextLabel && <p className="text-xs text-cyan-200">{contextLabel}</p>}
-            <h2 id="card-detail-title" className="font-display text-xl font-bold">{showBack ? 'Hidden card' : card.name}</h2>
+            <h2 id="card-detail-title" className="font-display text-xl font-bold">{showBack ? t('motion.hiddenCard') : localizeCardName(t, card.id, card.name)}</h2>
             {!showBack && <span className="text-xs text-slate-300">{presentation.valueLabel}</span>}
           </div>
-          <button ref={closeButtonRef} type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/15 text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-cyan-200" onClick={onClose} aria-label="Close card details">
+          <button ref={closeButtonRef} type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/15 text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-cyan-200" onClick={onClose} aria-label={t('table.closeDetails')}>
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
         {showBack ? <>
-          <div className="card-back-face aspect-[921/1217] w-full" aria-label="Hidden card">
+          <div className="card-back-face aspect-[921/1217] w-full" aria-label={t('motion.hiddenCard')}>
             <img src="/logos/logo-header-dark.webp" alt="" width="520" height="388" className="card-back-crest" draggable={false} />
           </div>
-          <p id="card-detail-description" className="mt-3 text-sm text-slate-300">This card is hidden.</p>
+          <p id="card-detail-description" className="mt-3 text-sm text-slate-300">{t('table.hiddenCardText')}</p>
         </> : <DigitalCardFace card={card} variant="detail" descriptionId="card-detail-description" sizes="500px" />}
       </div>
     </div>,

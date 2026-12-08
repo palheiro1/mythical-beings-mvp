@@ -9,6 +9,7 @@ import {
   validateGameCommandEnvelope,
 } from './protocol.js';
 import type { GameProjection } from './projections.js';
+import { engineMessageText, type EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
 import { isGameProjectionWire } from './projectionWire.js';
 
 export type AuthoritativeClientErrorCode =
@@ -31,7 +32,10 @@ export type AuthoritativeClientStatus =
 
 export interface AuthoritativeClientError {
   code: AuthoritativeClientErrorCode;
+  /** English compatibility prose; render from `code` or `error` instead. */
   message: string;
+  /** Structured engine reason (`engine.error.*`), present when the server emitted one. */
+  error?: EngineMessage;
   retryAfterSeconds?: number;
 }
 
@@ -56,6 +60,7 @@ export type AuthoritativeClientCommandResponse =
       status: 'rejected';
       code: AuthoritativeClientErrorCode;
       message: string;
+      error?: EngineMessage;
       commandId?: string;
       retryAfterSeconds?: number;
       currentVersion?: number;
@@ -68,6 +73,7 @@ export type AuthoritativeClientProjectionResponse =
       status: 'rejected';
       code: AuthoritativeClientErrorCode;
       message: string;
+      error?: EngineMessage;
       retryAfterSeconds?: number;
     };
 
@@ -206,7 +212,7 @@ export class AuthoritativeGameClient {
       command: structuredClone(command),
     };
     const validation = validateGameCommandEnvelope(envelope);
-    if (!validation.valid) throw new Error(`Cannot send command: ${validation.reason}`);
+    if (!validation.valid) throw new Error(`Cannot send command: ${engineMessageText(validation.reason)}`);
 
     this.pendingEnvelope = validation.value;
     this.pendingAttempts = 1;
@@ -373,12 +379,14 @@ export class AuthoritativeGameClient {
   private toClientError(response: {
     code: AuthoritativeClientErrorCode;
     message: string;
+    error?: EngineMessage;
     retryAfterSeconds?: number;
   }): AuthoritativeClientError {
     const error: AuthoritativeClientError = {
       code: response.code,
       message: response.message,
     };
+    if (response.error) error.error = response.error;
     if (response.retryAfterSeconds !== undefined) {
       error.retryAfterSeconds = Math.max(1, Math.floor(response.retryAfterSeconds));
     }

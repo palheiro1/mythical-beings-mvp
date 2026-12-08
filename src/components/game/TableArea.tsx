@@ -2,6 +2,7 @@ import React from 'react';
 import { Creature, Knowledge, PlayerState } from '../../game/types.js';
 import Card from '../Card.js';
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../ui/cn.js';
 
 interface TableAreaProps {
@@ -24,6 +25,7 @@ const TableArea: React.FC<TableAreaProps> = ({
     onRotateCreature
 }) => {
     const registry = useCardRegistry();
+    const { t } = useTranslation();
 
     const handlePlayerCreatureClick = (creatureId: string) => {
         if (isMyTurn && phase === 'action') {
@@ -41,11 +43,11 @@ const TableArea: React.FC<TableAreaProps> = ({
         const value = knowledge.valueCycle?.[currentStep];
         const effectLabel = typeof value === 'number'
             ? value > 0
-                ? `${value} dmg`
+                ? t('table.dmg', { value })
                 : value < 0
-                    ? `${Math.abs(value)} def`
+                    ? t('table.def', { value: Math.abs(value) })
                     : '0'
-            : 'Effect';
+            : t('table.effect');
 
         return {
             steps: maxRotations,
@@ -147,7 +149,7 @@ const TableArea: React.FC<TableAreaProps> = ({
         <div className="surface-playmat relative grid h-full min-h-[360px] w-full grid-cols-3 gap-2 overflow-visible rounded-xl border p-2 sm:min-h-[460px] sm:gap-3 sm:p-3 xl:min-h-0">
             <div className="pointer-events-none absolute inset-x-4 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-200/45 to-transparent" />
             <div className="pointer-events-none absolute left-1/2 top-1/2 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-amber-200/16 bg-black/20 text-[10px] font-black uppercase tracking-normal text-amber-100/35 shadow-inner">
-                Duel
+                {t('table.duel')}
             </div>
 
             {Array.from({ length: laneCount }).map((_, index) => {
@@ -171,7 +173,7 @@ const TableArea: React.FC<TableAreaProps> = ({
                             rotation: opponentCreature?.rotation ?? 0,
                             isDisabled: true,
                             kind: 'creature',
-                            emptyLabel: 'Opponent',
+                            emptyLabel: t('table.opponent'),
                         })}
 
                         <div ref={(el) => { if (el && opponentCreature) registry.register(`tableSlot:${opponentCreature.id}`, el as unknown as HTMLElement | null); }} className="min-h-0 overflow-visible">
@@ -181,7 +183,7 @@ const TableArea: React.FC<TableAreaProps> = ({
                                 rotation: opponentKnowledge?.rotation ?? 0,
                                 isDisabled: true,
                                 kind: 'knowledge',
-                                emptyLabel: 'Knowledge',
+                                emptyLabel: t('board.knowledge'),
                             })}
                         </div>
 
@@ -192,7 +194,7 @@ const TableArea: React.FC<TableAreaProps> = ({
                                 rotation: currentKnowledge?.rotation ?? 0,
                                 isDisabled: true,
                                 kind: 'knowledge',
-                                emptyLabel: 'Knowledge',
+                                emptyLabel: t('board.knowledge'),
                             })}
                         </div>
 
@@ -204,7 +206,7 @@ const TableArea: React.FC<TableAreaProps> = ({
                             isSelected: selectedKnowledgeId !== null && !!currentCreature,
                             isDisabled,
                             kind: 'creature',
-                            emptyLabel: 'Your creature',
+                            emptyLabel: t('table.yourCreature'),
                         })}
                     </div>
                 );

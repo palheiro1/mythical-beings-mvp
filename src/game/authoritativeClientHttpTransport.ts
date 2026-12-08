@@ -4,7 +4,8 @@ import type {
   AuthoritativeClientProjectionResponse,
   AuthoritativeClientTransport,
 } from './authoritativeClient.js';
-import { isGameProjectionWire } from './projectionWire.js';
+import { engineMessageText } from '@mythicalb/wisdom-duel-engine/messages';
+import { isEngineMessageWire, isGameProjectionWire } from './projectionWire.js';
 import type { GameCommandEnvelope } from './protocol.js';
 import { validateGameCommandEnvelope } from './protocol.js';
 
@@ -130,6 +131,7 @@ const parseRejection = (
       'status',
       'code',
       'message',
+      'error',
       'requestId',
       'commandId',
       'currentVersion',
@@ -148,6 +150,7 @@ const parseRejection = (
       !Number.isSafeInteger(value.currentVersion) || Number(value.currentVersion) < 0
     ))
     || (value.projection !== undefined && !isGameProjectionWire(value.projection))
+    || (value.error !== undefined && !isEngineMessageWire(value.error))
   ) return null;
 
   const result: Extract<AuthoritativeClientCommandResponse, { status: 'rejected' }> = {
@@ -155,6 +158,7 @@ const parseRejection = (
     code: value.code as AuthoritativeClientErrorCode,
     message: value.message,
   };
+  if (isEngineMessageWire(value.error)) result.error = structuredClone(value.error);
   if (typeof value.commandId === 'string') result.commandId = value.commandId;
   if (typeof value.currentVersion === 'number') result.currentVersion = value.currentVersion;
   if (isGameProjectionWire(value.projection)) result.projection = structuredClone(value.projection);
@@ -203,19 +207,21 @@ const parseProjectionRejection = (
   if (
     response.ok
     || !isRecord(value)
-    || !hasOnlyKeys(value, ['status', 'code', 'message', 'requestId'])
+    || !hasOnlyKeys(value, ['status', 'code', 'message', 'error', 'requestId'])
     || value.status !== 'rejected'
     || typeof value.code !== 'string'
     || !ERROR_CODES.has(value.code as AuthoritativeClientErrorCode)
     || typeof value.message !== 'string'
     || value.message.length < 1
     || value.message.length > 1_024
+    || (value.error !== undefined && !isEngineMessageWire(value.error))
   ) return null;
   const result: Extract<AuthoritativeClientProjectionResponse, { status: 'rejected' }> = {
     status: 'rejected',
     code: value.code as AuthoritativeClientErrorCode,
     message: value.message,
   };
+  if (isEngineMessageWire(value.error)) result.error = structuredClone(value.error);
   if (result.code === 'rate_limited') result.retryAfterSeconds = parseRetryAfter(response);
   return result;
 };
@@ -250,7 +256,7 @@ export class AuthoritativeClientHttpTransport implements AuthoritativeClientTran
     signal?: AbortSignal,
   ): Promise<AuthoritativeClientCommandResponse> {
     const validation = validateGameCommandEnvelope(envelope);
-    if (!validation.valid) throw new Error(`Invalid authoritative command envelope: ${validation.reason}`);
+    if (!validation.valid) throw new Error(`Invalid authoritative command envelope: ${engineMessageText(validation.reason)}`);
     const token = await this.freshToken(signal);
     if (!token) return unauthorized();
 

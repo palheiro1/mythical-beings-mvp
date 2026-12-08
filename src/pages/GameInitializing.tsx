@@ -6,17 +6,43 @@ import { getGameDetails, getGameState, updateGameState } from '../utils/supabase
 import { initializeGame } from '../game/state';
 import { ArenaButton, CopyChip, ErrorRecoveryPanel, Panel, SpinnerEmblem, StatusBadge } from '../components/ui/index.js';
 import { cn } from '../components/ui/cn.js';
+import { useTranslation } from 'react-i18next';
+
+/** Init-flow steps as stable keys; statuses render via `gameInit.page.step.*`. */
+type InitStep = 'checking' | 'initializing' | 'saving' | 'waiting' | 'ready' | 'launching';
+
+const INIT_STEP_INDEX: Record<InitStep, number> = {
+  checking: 0,
+  initializing: 1,
+  waiting: 1,
+  saving: 2,
+  ready: 3,
+  launching: 3,
+};
+
+/** Known failures are stable keys translated at render; SDK/network errors stay raw. */
+class KnownInitError extends Error {
+  key: 'gameInit.page.errors.missingId' | 'gameInit.page.errors.gameNotFound' | 'gameInit.page.errors.notParticipant' | 'gameInit.page.errors.creaturesIncomplete' | 'gameInit.page.errors.participantsIncomplete' | 'gameInit.page.errors.saveFailed' | 'gameInit.page.errors.timedOut';
+
+  constructor(key: KnownInitError['key']) {
+    super(key);
+    this.key = key;
+  }
+}
+
+type InitError = { key: KnownInitError['key'] } | { raw: string };
 
 const GameInitializing: React.FC = () => {
+  const { t } = useTranslation();
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [status, setStatus] = useState<string>('Checking game status...');
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<InitStep>('checking');
+  const [error, setError] = useState<InitError | null>(null);
 
   useEffect(() => {
     if (!gameId || !user?.id) {
-      setError('Missing game ID or user authentication');
+      setError({ key: 'gameInit.page.errors.missingId' });
       return;
     }
 
@@ -26,13 +52,13 @@ const GameInitializing: React.FC = () => {
         
         // 1. Get session details and determine player roles
         const gameDetails = await getGameDetails(gameId);
-        if (!gameDetails) throw new Error('Game not found');
+        if (!gameDetails) throw new KnownInitError('gameInit.page.errors.gameNotFound');
 
         const isPlayer1 = gameDetails.player1_id === user.id;
         const isPlayer2 = gameDetails.player2_id === user.id;
 
         if (!isPlayer1 && !isPlayer2) {
-          throw new Error('You are not part of this game');
+          throw new KnownInitError('gameInit.page.errors.notParticipant');
         }
 
         console.log('[GameInitializing] Player role determined:', { isPlayer1, isPlayer2 });
@@ -47,7 +73,7 @@ const GameInitializing: React.FC = () => {
 
         if (isPlayer1) {
           // Player 1: Initialize the game
-          setStatus('Initializing game state...');
+          setStatus('initializing');
           console.log('[GameInitializing] Player 1 initializing game state');
 
           // Get selected creatures from the card_game_session_state row.
@@ -56,10 +82,10 @@ const GameInitializing: React.FC = () => {
 
           if (!player1SelectedIds || !player2SelectedIds || 
               player1SelectedIds.length !== 3 || player2SelectedIds.length !== 3) {
-            throw new Error('Selected creature data is missing or incomplete');
+            throw new KnownInitError('gameInit.page.errors.creaturesIncomplete');
           }
           if (!gameDetails.player1_id || !gameDetails.player2_id) {
-            throw new Error('Session participant data is incomplete');
+            throw new KnownInitError('gameInit.page.errors.participantsIncomplete');
           }
 
           // Initialize the full game state
@@ -72,16 +98,16 @@ const GameInitializing: React.FC = () => {
           });
 
           console.log('[GameInitializing] Game state created, saving to database...');
-          setStatus('Saving game state...');
+          setStatus('saving');
 
           // Save to database
           const updateSuccess = await updateGameState(gameId, gameState);
           if (!updateSuccess) {
-            throw new Error('Failed to save game state to database');
+            throw new KnownInitError('gameInit.page.errors.saveFailed');
           }
 
           console.log('[GameInitializing] ✅ Game state saved successfully');
-          setStatus('Game initialized! Launching game...');
+          setStatus('launching');
 
           // Small delay then navigate
           setTimeout(() => {
@@ -90,7 +116,7 @@ const GameInitializing: React.FC = () => {
 
         } else {
           // Player 2: Wait for Player 1 to initialize
-          setStatus('Waiting for game initialization...');
+          setStatus('waiting');
           console.log('[GameInitializing] Player 2 waiting for initialization');
 
           const maxWaitTime = 30000; // 30 seconds
@@ -103,7 +129,7 @@ const GameInitializing: React.FC = () => {
               
               if (gameState && gameState.phase && gameState.players && gameState.players.length === 2) {
                 console.log('[GameInitializing] ✅ Game initialization detected by Player 2');
-                setStatus('Game ready! Launching game...');
+                setStatus('ready');
                 
                 setTimeout(() => {
                   navigate(`/game/${gameId}`);
@@ -114,7 +140,7 @@ const GameInitializing: React.FC = () => {
               elapsedTime += checkInterval;
               
               if (elapsedTime >= maxWaitTime) {
-                throw new Error('Game initialization timed out. Please refresh and try again.');
+                throw new KnownInitError('gameInit.page.errors.timedOut');
               }
 
               // Continue waiting
@@ -122,7 +148,7 @@ const GameInitializing: React.FC = () => {
 
             } catch (error: any) {
               console.error('[GameInitializing] Error checking initialization:', error);
-              setError(error.message);
+              setError(error instanceof KnownInitError ? { key: error.key } : { raw: error.message });
             }
           };
 
@@ -131,7 +157,7 @@ const GameInitializing: React.FC = () => {
 
       } catch (error: any) {
         console.error('[GameInitializing] Error:', error);
-        setError(error.message);
+        setError(error instanceof KnownInitError ? { key: error.key } : { raw: error.message });
       }
     };
 
@@ -139,29 +165,28 @@ const GameInitializing: React.FC = () => {
   }, [gameId, user?.id, navigate]);
 
   const steps = [
-    'Checking game status...',
-    'Initializing game state...',
-    'Saving game state...',
-    'Finalizing match setup...',
-  ];
+    'gameInit.page.step.checking',
+    'gameInit.page.step.initializing',
+    'gameInit.page.step.saving',
+    'gameInit.page.step.finalizing',
+  ] as const;
 
-  const statusIndex = (() => {
-    if (status.includes('Checking')) return 0;
-    if (status.includes('Initializing') || status.includes('Waiting')) return 1;
-    if (status.includes('Saving')) return 2;
-    if (status.includes('ready') || status.includes('initialized') || status.includes('Launching')) return 3;
-    return 0;
-  })();
+  const statusIndex = INIT_STEP_INDEX[status];
+  const launching = status === 'launching' || status === 'ready';
+
+  const errorText = error == null
+    ? ''
+    : 'key' in error ? t(error.key) : error.raw;
 
   if (error) {
     return (
       <div className="arena-page flex min-h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
         <ErrorRecoveryPanel
-          title="Initialization Error"
-          message={error}
+          title={t('gameInit.page.errorTitle')}
+          message={errorText}
           onBack={() => navigate('/lobby')}
           onRetry={() => window.location.reload()}
-          backLabel="Back to Lobby"
+          backLabel={t('gameInit.page.back')}
         />
       </div>
     );
@@ -177,27 +202,27 @@ const GameInitializing: React.FC = () => {
           className="mb-5 inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-slate-300 transition hover:text-white"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back to Lobby
+          {t('gameInit.page.back')}
         </button>
 
         <Panel className="p-6 text-center sm:p-8" glow>
           <SpinnerEmblem />
-          <h2 className="mt-5 font-display text-4xl font-black text-slate-50">Preparing Game</h2>
-          <p className="mt-2 text-slate-300">Please wait while we set up your match.</p>
+          <h2 className="mt-5 font-display text-4xl font-black text-slate-50">{t('gameInit.page.title')}</h2>
+          <p className="mt-2 text-slate-300">{t('gameInit.page.subtitle')}</p>
 
           <div className="mt-8 space-y-3 border-y border-white/10 py-6 text-left">
             {steps.map((step, index) => {
-              const isComplete = statusIndex > index || status.includes('Launching');
-              const isActive = statusIndex === index && !status.includes('Launching');
+              const isComplete = statusIndex > index || launching;
+              const isActive = statusIndex === index && !launching;
               const Icon = isComplete ? CheckCircle2 : isActive ? CircleDot : Circle;
               return (
                 <div key={step} className="flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <Icon className={cn('h-5 w-5 shrink-0', isComplete ? 'text-emerald-300' : isActive ? 'text-cyan-300' : 'text-slate-500')} aria-hidden />
-                    <span className={cn('truncate text-sm', isComplete ? 'text-slate-200' : isActive ? 'text-cyan-100' : 'text-slate-500')}>{step}</span>
+                    <span className={cn('truncate text-sm', isComplete ? 'text-slate-200' : isActive ? 'text-cyan-100' : 'text-slate-500')}>{t(step)}</span>
                   </div>
                   <StatusBadge tone={isComplete ? 'green' : isActive ? 'violet' : 'muted'}>
-                    {isComplete ? 'Complete' : isActive ? 'In Progress' : 'Pending'}
+                    {isComplete ? t('gameInit.page.state.complete') : isActive ? t('gameInit.page.state.inProgress') : t('gameInit.page.state.pending')}
                   </StatusBadge>
                 </div>
               );
@@ -206,23 +231,23 @@ const GameInitializing: React.FC = () => {
 
           <div className="mt-5 flex items-center justify-center gap-2 text-sm text-slate-400">
             <ShieldAlert className="h-4 w-4 text-violet-200" aria-hidden />
-            <span>Do not close this window. You will be redirected automatically when ready.</span>
+            <span>{t('gameInit.page.warning')}</span>
           </div>
 
-          <p className="mt-4 text-sm text-cyan-200">{status}</p>
+          <p className="mt-4 text-sm text-cyan-200">{t(`gameInit.page.step.${status}`)}</p>
 
           {gameId && (
             <details className="mt-5 rounded-xl border border-white/10 bg-white/[0.035] p-4 text-left">
               <summary className="cursor-pointer text-xs font-bold uppercase tracking-normal text-slate-400">
-                Technical details
+                {t('gameInit.page.details')}
               </summary>
-              <CopyChip label="Game ID" value={gameId} className="mt-4 max-w-full" />
+              <CopyChip label={t('gameInit.page.gameId')} value={gameId} className="mt-4 max-w-full" />
             </details>
           )}
 
           <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            <ArenaButton type="button" variant="ghost" onClick={() => navigate('/lobby')}>Back to Lobby</ArenaButton>
-            <ArenaButton type="button" variant="secondary" onClick={() => window.location.reload()}>Retry</ArenaButton>
+            <ArenaButton type="button" variant="ghost" onClick={() => navigate('/lobby')}>{t('gameInit.page.back')}</ArenaButton>
+            <ArenaButton type="button" variant="secondary" onClick={() => window.location.reload()}>{t('gameInit.page.retry')}</ArenaButton>
           </div>
         </Panel>
       </div>

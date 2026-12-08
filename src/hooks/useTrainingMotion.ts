@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { describeBoardMotion, describeMotion, duelId, duelMotion, type DuelView } from '../utils/trainingMotion.js';
 import { playDuelMotion, snapshotBoard } from '../utils/duelMotionPlayer.js';
 import { motionSounds } from '../audio/motionSound.js';
@@ -24,6 +25,7 @@ export function useTrainingMotion(
   showPendingChoice = true,
   viewer = game.players[0].id,
 ) {
+  const { t } = useTranslation();
   const previous = useRef(game);
   const before = useRef<ReturnType<typeof snapshotBoard>>(new Map());
   const player = useRef<ReturnType<typeof playDuelMotion> | null>(null);
@@ -102,7 +104,7 @@ export function useTrainingMotion(
       if (switched) lastSequence.current = newestSequence(game.events);
       const lines = game.events
         .filter((event) => event.sequence > lastSequence.current)
-        .flatMap((event) => (event.cues ?? []).map((cue) => describeMotion(cue, viewer)))
+        .flatMap((event) => (event.cues ?? []).map((cue) => describeMotion(cue, viewer, t)))
         .filter(Boolean);
       lastSequence.current = Math.max(lastSequence.current, newestSequence(game.events));
       // PublicMatchEvent carries no turn, so lines are stamped with the current
@@ -114,7 +116,7 @@ export function useTrainingMotion(
     before.current = next;
     if (!steps.length) return;
     const visible = (anchor: string) => old.has(anchor) || next.has(anchor);
-    const lines = steps.map((step) => describeBoardMotion(step, viewer, visible));
+    const lines = steps.map((step) => describeBoardMotion(step, viewer, visible, undefined, [], t));
     setAnnouncement(lines.join('. '));
     if (!('events' in game)) setHistory((entries) => [...entries, { turn: game.turn, lines }]);
     if (paused || document.hidden) return;
@@ -125,9 +127,9 @@ export function useTrainingMotion(
     }
     const playback = playDuelMotion(layer.current, old, next, steps, audio.current, (index, preview, targets) => {
       setCaption(
-        preview === undefined ? lines[index] : describeBoardMotion(steps[index], viewer, visible, preview, targets),
+        preview === undefined ? lines[index] : describeBoardMotion(steps[index], viewer, visible, preview, targets, t),
       );
-    });
+    }, t);
     player.current = playback;
     setPresenting(true);
     void playback.finished
@@ -138,9 +140,9 @@ export function useTrainingMotion(
         setCaption(null);
         setPresenting(false);
       });
-  }, [game, root, layer, showPendingChoice, paused, capture, finish, viewer]);
+  }, [game, root, layer, showPendingChoice, paused, capture, finish, viewer, t]);
   const lastEvent = 'events' in game ? game.events.at(-1) : undefined;
   const current = caption ?? announcement;
-  const summary = current || lastEvent?.cues?.map((cue) => describeMotion(cue, viewer)).join('. ') || '';
+  const summary = current || lastEvent?.cues?.map((cue) => describeMotion(cue, viewer, t)).join('. ') || '';
   return { capture, announcement: current, summary, history, presenting, finish };
 }

@@ -2,6 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import { Knowledge } from '../../game/types.js';
 import Card from '../Card.js';
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
+import { useTranslation } from 'react-i18next';
 import { StatusBadge } from '../ui/index.js';
 import { cn } from '../ui/cn.js';
 
@@ -25,9 +26,12 @@ const HandsColumn: React.FC<HandsColumnProps> = ({
     selectedKnowledgeId,
     onHandCardClick,
     isSpectator = false,
-    currentPlayerLabel = 'Your Hand',
-    opponentPlayerLabel = 'Opponent'
+    currentPlayerLabel,
+    opponentPlayerLabel,
 }) => {
+    const { t } = useTranslation();
+    const playerHandLabel = currentPlayerLabel ?? t('table.yourHand');
+    const rivalLabel = opponentPlayerLabel ?? t('table.opponent');
     const maxVisibleCards = 5; // Keep this logic for now
     const registry = useCardRegistry();
     const oppHandRef = useRef<HTMLDivElement | null>(null);
@@ -46,7 +50,7 @@ const HandsColumn: React.FC<HandsColumnProps> = ({
         <div className="surface-obsidian flex h-full min-h-[260px] w-full flex-col overflow-hidden rounded-xl border">
             <div className="flex min-h-[108px] shrink-0 flex-col gap-2 overflow-hidden p-2 xl:min-h-0 xl:basis-[24%]" ref={oppHandRef}>
                 <div className="shrink-0">
-                    <StatusBadge tone="muted">{opponentPlayerLabel} ({opponentPlayerHand.length})</StatusBadge>
+                    <StatusBadge tone="muted">{rivalLabel} ({opponentPlayerHand.length})</StatusBadge>
                 </div>
                 <div className="arena-scrollbar flex min-h-0 flex-1 items-center gap-2 overflow-x-auto overflow-y-hidden p-1 xl:grid xl:grid-cols-2 xl:place-items-center xl:gap-1.5 xl:overflow-hidden">
                     {opponentPlayerHand.length === 0 ? (
@@ -72,7 +76,7 @@ const HandsColumn: React.FC<HandsColumnProps> = ({
 
             <div className="flex min-h-[190px] flex-1 flex-col gap-2 overflow-hidden p-2 xl:min-h-0" ref={myHandRef}>
                 <div className="shrink-0">
-                    <StatusBadge tone={isMyTurn && phase === 'action' ? 'violet' : 'muted'}>{currentPlayerLabel} ({currentPlayerHand.length}/5)</StatusBadge>
+                    <StatusBadge tone={isMyTurn && phase === 'action' ? 'violet' : 'muted'}>{playerHandLabel} ({currentPlayerHand.length}/5)</StatusBadge>
                 </div>
                 <div className="arena-scrollbar flex min-h-0 flex-1 items-center gap-2 overflow-x-auto overflow-y-hidden p-1 xl:grid xl:grid-cols-2 xl:content-start xl:items-start xl:justify-items-center xl:overflow-x-hidden xl:overflow-y-auto xl:pr-1">
                     {currentPlayerHand.length === 0 ? (
@@ -103,7 +107,7 @@ const HandsColumn: React.FC<HandsColumnProps> = ({
                                         showBack={isSpectator}
                                         isSelected={!isSpectator && selectedKnowledgeId === instanceId} // Compare with instanceId
                                         isDisabled={isDisabled} // Pass isDisabled to Card
-                                        ariaLabel={`${card.name}, hand card${selectedKnowledgeId === instanceId ? ', selected' : ''}`}
+                                        ariaLabel={t('table.handCardAria', { name: card.name, selected: selectedKnowledgeId === instanceId ? t('table.handCardSelected') : '' })}
                                     />
                                 </div>
                             );

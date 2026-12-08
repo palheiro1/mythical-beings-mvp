@@ -36,10 +36,11 @@ import {
 } from '../utils/supabase.js';
 import { ArenaButton, CopyChip, EmptyState, Input, PageShell, Panel, Skeleton, StatusBadge, Toast } from '../components/ui/index.js';
 import { clearBotCreatureSelection } from '../utils/botSelection.js';
+import { useTranslation } from 'react-i18next';
 import {
-  CHAMPIONSHIP_MESSAGE,
+  CHAMPIONSHIP_KEY,
   TRAINING_PREVIEW_ENABLED,
-  TRAINING_PREVIEW_LABEL,
+  TRAINING_PREVIEW_KEY,
 } from '../config/release.js';
 
 interface SessionWithHost extends PlayHubSession {
@@ -79,6 +80,7 @@ const trainingGoals = [
 ];
 
 const TrainingPreviewLobby: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const playerName = profile?.display_name || profile?.username || user?.email?.split('@')[0] || 'Player';
@@ -103,7 +105,7 @@ const TrainingPreviewLobby: React.FC = () => {
         <div className="relative max-w-3xl">
           <StatusBadge tone="amber" className="mb-5">
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
-            {TRAINING_PREVIEW_LABEL}
+            {t(TRAINING_PREVIEW_KEY)}
           </StatusBadge>
           <p className="mb-2 text-sm text-cyan-100">Welcome, {playerName}</p>
           <h1 className="font-display text-4xl font-black text-slate-50 sm:text-6xl">Enter the Training Grounds</h1>
@@ -165,7 +167,7 @@ const TrainingPreviewLobby: React.FC = () => {
               Championship
             </StatusBadge>
             <h2 className="mt-5 font-display text-2xl font-bold text-amber-100">The arena is preparing</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-300">{CHAMPIONSHIP_MESSAGE}</p>
+            <p className="mt-3 text-sm leading-6 text-slate-300">{t(CHAMPIONSHIP_KEY)}</p>
             <p className="mt-4 text-sm leading-6 text-slate-400">
               PvP sessions, GEM stakes, rankings, and competitive rewards are not available during this preview.
             </p>

@@ -1,11 +1,13 @@
 import React, { useCallback, useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useCardRegistry } from '../hooks/useCardRegistry.js';
 import { Creature, Knowledge } from '../game/types.js';
 import { cn } from './ui/cn.js';
 import CardDetailOverlay from './CardDetailOverlay.js';
 import { getCardPresentation } from '../utils/digitalCards.js';
+import { localizeCardName } from '../i18n/engineText.js';
 import DigitalCardFace from './DigitalCardFace.js';
 import '../digital-cards-compact.css';
 
@@ -51,6 +53,7 @@ const Card: React.FC<CardProps> = ({
   knowledgeStatus,
   imageLoading = 'eager',
 }) => {
+  const { t } = useTranslation();
   const registry = useCardRegistry();
   const [isZoomed, setIsZoomed] = useState(false);
   const [isInspecting, setIsInspecting] = useState(false);
@@ -65,15 +68,15 @@ const Card: React.FC<CardProps> = ({
   const hasPrimaryButton = canUsePrimaryAction || canInspect;
 
   const getCardTypeLabel = () => {
-    if (showBack) return 'Hidden card';
-    const view = getCardPresentation(card);
-    return `${view.typeLabel}, ${view.valueLabel}`;
+    if (showBack) return t('motion.hiddenCard');
+    const view = getCardPresentation(card, undefined, t);
+    return t('table.cardTypeAria', { type: view.typeLabel, value: view.valueLabel });
   };
 
   const effectiveAriaLabel = ariaLabel || [
-    showBack ? 'Hidden card' : card.name,
+    showBack ? t('motion.hiddenCard') : localizeCardName(t, card.id, card.name),
     getCardTypeLabel(),
-    isCardSelected ? 'selected' : null,
+    isCardSelected ? t('table.ariaSelected') : null,
   ].filter(Boolean).join(', ');
 
   const calculateZoomFrame = useCallback(() => {
@@ -209,7 +212,7 @@ const Card: React.FC<CardProps> = ({
         )}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeaveOriginalCard}
-        title={showBack ? 'Hidden card' : card.name}
+        title={showBack ? t('motion.hiddenCard') : localizeCardName(t, card.id, card.name)}
       >
         <button
           type="button"
@@ -253,7 +256,7 @@ const Card: React.FC<CardProps> = ({
               event.stopPropagation();
               handleInspect();
             }}
-            aria-label={`Inspect ${card.name}`}
+            aria-label={t('cards.inspect', { name: localizeCardName(t, card.id, card.name) })}
           >
             <Info className="h-3.5 w-3.5" aria-hidden />
           </button>

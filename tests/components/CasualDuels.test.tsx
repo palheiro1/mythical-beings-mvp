@@ -10,7 +10,10 @@ const code = 'd7f4857e-18de-462e-86c9-c59e37fe5832';
 vi.unmock('react-router-dom');
 const mock = vi.hoisted(() => ({ auth: vi.fn(), queue: vi.fn(), createCasual: vi.fn(), joinCasual: vi.fn(), openDuels: vi.fn(), publishDuel: vi.fn() }));
 vi.mock('../../src/hooks/useAuth.js', () => ({ useAuth: mock.auth }));
-vi.mock('../../src/services/competitiveService.js', () => ({ competitive: mock, competitiveError: () => 'Cannot enter.', OPEN_DUELS_PER_PAGE: 12, openDuels: mock.openDuels, publishDuel: mock.publishDuel }));
+vi.mock('../../src/services/competitiveService.js', async (loadOriginal) => ({
+  ...await loadOriginal<typeof import('../../src/services/competitiveService.js')>(),
+  competitive: mock, OPEN_DUELS_PER_PAGE: 12, openDuels: mock.openDuels, publishDuel: mock.publishDuel,
+}));
 function Destination() {
   const { pathname, search, hash } = useLocation();
   return <output>{pathname}{search}{hash}</output>;

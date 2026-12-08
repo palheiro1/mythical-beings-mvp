@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArenaButton, Panel } from './ui/index.js';
-import { competitive, competitiveError, localDate, type WisdomQueueState } from '../services/competitiveService.js';
+import { competitive, competitiveErrorCode, competitiveErrorKey, localDate, type CompetitiveErrorCode, type WisdomQueueState } from '../services/competitiveService.js';
 
 type QueueGroup = { seasonId: string } | { challengeId: string };
 type QueueAction = 'queue_enter' | 'queue_leave' | 'queue_accept';
 
 export default function CompetitiveQueue({ group }: { group: QueueGroup | null }) {
+  const { t } = useTranslation();
   const [queue, setQueue] = useState<WisdomQueueState | null>(null);
-  const [error, setError] = useState('');
-  const [connectionError, setConnectionError] = useState('');
+  const [error, setError] = useState<CompetitiveErrorCode | ''>('');
+  const [connectionError, setConnectionError] = useState<CompetitiveErrorCode | ''>('');
   const [busy, setBusy] = useState(false);
   const mutation = useRef(false);
   const generation = useRef(0);
@@ -38,7 +40,7 @@ export default function CompetitiveQueue({ group }: { group: QueueGroup | null }
           setConnectionError('');
         }
       } catch (e) {
-        if (live && current === generation.current) setConnectionError(competitiveError(e));
+        if (live && current === generation.current) setConnectionError(competitiveErrorCode(e));
       } finally {
         pending = false;
       }
@@ -72,33 +74,34 @@ export default function CompetitiveQueue({ group }: { group: QueueGroup | null }
         : await competitive.queue(action, params));
       setConnectionError('');
     } catch (e) {
-      setError(competitiveError(e));
+      setError(competitiveErrorCode(e));
     } finally {
       mutation.current = false;
       setBusy(false);
     }
   };
 
+  const shownError = error || connectionError;
   return (
     <Panel className="space-y-4 p-6">
       {queue?.match ? (
         <div role="status" className="space-y-3">
-          <h2 className="text-2xl text-amber-200">Opponent found</h2>
-          <p>Accept the duel by {localDate(queue.match.deadline, 'en-GB')}.</p>
+          <h2 className="text-2xl text-amber-200">{t('queue.opponentFound')}</h2>
+          <p>{t('queue.acceptBy', { deadline: localDate(queue.match.deadline) })}</p>
           <ArenaButton
             loading={busy}
             disabled={queue.match.accepted}
             onClick={() => void act('queue_accept')}
           >
-            {queue.match.accepted ? 'Waiting for your opponent' : 'Accept duel'}
+            {queue.match.accepted ? t('queue.waitingOpponent') : t('queue.acceptDuel')}
           </ArenaButton>
         </div>
       ) : queue?.ticket ? (
         <>
-          <p aria-live="polite">Players looking for a duel · {queue.searchingCount}</p>
-          <p>Searching since {localDate(queue.ticket.joinedAt, 'en-GB')}. The search widens over time.</p>
+          <p aria-live="polite">{t('queue.searching', { count: queue.searchingCount })}</p>
+          <p>{t('queue.searchingSince', { joinedAt: localDate(queue.ticket.joinedAt) })}</p>
           <ArenaButton variant="ghost" loading={busy} onClick={() => void act('queue_leave')}>
-            Cancel search
+            {t('queue.cancelSearch')}
           </ArenaButton>
         </>
       ) : (
@@ -107,11 +110,11 @@ export default function CompetitiveQueue({ group }: { group: QueueGroup | null }
           disabled={!group || !queue || Boolean(queue.cooldownUntil)}
           onClick={() => void act('queue_enter')}
         >
-          Find an opponent
+          {t('queue.findOpponent')}
         </ArenaButton>
       )}
-      {queue?.cooldownUntil ? <p>You can join the queue again at {localDate(queue.cooldownUntil, 'en-GB')}.</p> : null}
-      {error || connectionError ? <p role="alert" className="text-red-200">{error || connectionError}</p> : null}
+      {queue?.cooldownUntil ? <p>{t('queue.cooldown', { time: localDate(queue.cooldownUntil) })}</p> : null}
+      {shownError ? <p role="alert" className="text-red-200">{t(competitiveErrorKey(shownError))}</p> : null}
     </Panel>
   );
 }

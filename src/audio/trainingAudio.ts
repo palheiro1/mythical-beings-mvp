@@ -8,6 +8,12 @@ export const AUDIO_PREFERENCES_KEY = 'wisdom-duel.audio.v1';
 export const DEFAULT_AUDIO: AudioPreferences = { enabled: false, music: 0.38, effects: 0.7 };
 export const CONFLUENCE_MUSIC = '/audio/confluence-duel-v1.mp3';
 
+/**
+ * Stable codes for user-visible audio failures. The audio class stays independent of
+ * i18n; the owning React hook translates the code at render time.
+ */
+export type AudioErrorCode = 'soundFailed' | 'musicUnavailable' | 'musicRetry';
+
 export function readAudioPreferences(): AudioPreferences {
   try {
     const value = JSON.parse(localStorage.getItem(AUDIO_PREFERENCES_KEY) ?? 'null');
@@ -101,7 +107,7 @@ export class TrainingAudio {
   private disposed = false;
   private revision = 0;
   private duckUntil = 0;
-  constructor(private readonly onError: (message: string) => void = () => {}) {}
+  constructor(private readonly onError: (code: AudioErrorCode) => void = () => {}) {}
 
   async unlock() {
     if (this.disposed) return false;
@@ -125,7 +131,7 @@ export class TrainingAudio {
       this.applyGains();
       this.syncMusic();
       return true;
-    } catch { if (!this.disposed) this.onError('Sound could not start. Try enabling it again.'); return false; }
+    } catch { if (!this.disposed) this.onError('soundFailed'); return false; }
   }
 
   configure(settings: AudioPreferences) {
@@ -148,13 +154,13 @@ export class TrainingAudio {
     if (!this.settings.enabled || !this.settings.music || this.suspended || this.context.state !== 'running') { this.music?.pause(); return; }
     if (!this.music) {
       this.music = new Audio(CONFLUENCE_MUSIC); this.music.preload = 'none'; this.music.loop = true;
-      this.music.onerror = () => { if (!this.disposed) this.onError('Music is unavailable. Card effects are still ready.'); };
+      this.music.onerror = () => { if (!this.disposed) this.onError('musicUnavailable'); };
       this.context.createMediaElementSource(this.music).connect(this.musicGain!);
     }
     if (!this.music.paused) return;
     const revision = this.revision;
     void this.music.play().catch(error => {
-      if (!this.disposed && revision === this.revision && (error as DOMException).name !== 'AbortError') this.onError('Music could not start. Toggle sound to try again.');
+      if (!this.disposed && revision === this.revision && (error as DOMException).name !== 'AbortError') this.onError('musicRetry');
     });
   }
   setSuspended(suspended: boolean) {

@@ -5,6 +5,22 @@ import { getGameDetails, getGameState, getPublicGameState, subscribeToGameState,
 import { GameState, GameAction, Knowledge, PlayerState } from '../game/types.js';
 import { initializeGame, gameReducer as originalGameReducer } from '../game/state.js';
 
+/** Stable codes for user-facing game-initialization errors; translated at the UI boundary. */
+export type GameInitErrorCode =
+  | 'selectedCreaturesIncomplete'
+  | 'stillInitializing'
+  | 'initialStateSaveFailed'
+  | 'gameNotFound'
+  | 'setupFailed';
+
+/** Carries a stable code through `setupGame`'s catch; the prose stays a console-only diagnostic. */
+export class GameInitError extends Error {
+  constructor(readonly code: GameInitErrorCode, message: string) {
+    super(message);
+    this.name = 'GameInitError';
+  }
+}
+
 
 // Assign a unique instanceId to each knowledge card for React keys
 function assignInstanceIds(state: GameState): GameState {
@@ -56,7 +72,7 @@ const gameScreenReducer: GameReducerType = (state, action) => {
  */
 export function useGameInitialization(
     currentPlayerId: string | null,
-    setError: React.Dispatch<React.SetStateAction<string | null>>
+    setError: React.Dispatch<React.SetStateAction<GameInitErrorCode | null>>
 ): [GameScreenState, React.Dispatch<GameAction>, boolean, string | undefined] {
   const { gameId } = useParams<{ gameId: string }>();
   const [state, dispatch] = useReducer(gameScreenReducer, null);
@@ -145,7 +161,7 @@ export function useGameInitialization(
         }
         if (!gameDetails) {
             // If details are missing, the game likely doesn't exist or isn't ready.
-            throw new Error(`Game details not found for game ID: ${gameId}. It might not exist or hasn't been fully created.`);
+            throw new GameInitError('gameNotFound', `Game details not found for game ID: ${gameId}. It might not exist or hasn't been fully created.`);
         }
         const player1Id = gameDetails.player1_id;
         const player2Id = gameDetails.player2_id;
@@ -188,7 +204,7 @@ export function useGameInitialization(
 
             // --- Use selected creature IDs for initialization ---
             if (!player1SelectedIds || !player2SelectedIds || player1SelectedIds.length !== 3 || player2SelectedIds.length !== 3) {
-              throw new Error("Selected creature data is missing or incomplete in the database.");
+              throw new GameInitError('selectedCreaturesIncomplete', 'Selected creature data is missing or incomplete in the database.');
             }
 
             initializedState = initializeGame({
@@ -215,7 +231,7 @@ export function useGameInitialization(
                 console.error(`[setupGame] Failed to update initial game state in Supabase for ${gameId}.`);
                 // Check mount status before setting error
                 if (isMounted && currentInitializedGameId.current === gameId) {
-                    setError("Failed to save initial game state."); // Inform user
+                    setError('initialStateSaveFailed'); // Inform user
                 }
                 // Don't proceed to dispatch if DB update failed
                 initializedState = null; // Prevent dispatching the failed state
@@ -229,7 +245,7 @@ export function useGameInitialization(
 	            // Keep loading=true, state=null. The subscription or next fetch should get the state.
 	            // No return needed here, let it proceed to subscription setup. Loading remains true.
 	          } else {
-	            throw new Error('This match is still initializing. Try watching again once play has started.');
+	            throw new GameInitError('stillInitializing', 'This match is still initializing. Try watching again once play has started.');
 	          }
         } else {
           // Game state WAS found initially
@@ -256,7 +272,7 @@ export function useGameInitialization(
             } else {
                 // State is unexpectedly null (e.g., P1 init failed DB save)
                 console.error(`[setupGame] State is null after initialization/fetch attempt for ${gameId}.`);
-                setError("Error: Game not found or unable to load initial state. Ensure initialization happened after NFT selection.");
+                setError('gameNotFound');
                 setLoading(false);
             }
         } else {
@@ -337,7 +353,8 @@ export function useGameInitialization(
         console.error('[setupGame] Error:', err);
         // Check mount status and gameId *again* before setting error/loading
         if (isMounted && currentInitializedGameId.current === gameId) {
-            setError(`Failed to setup game: ${err instanceof Error ? err.message : String(err)}`);
+            // Unknown failures surface as the generic setup code; the full diagnostic stays in the console.
+            setError(err instanceof GameInitError ? err.code : 'setupFailed');
             setLoading(false); // Ensure loading is false on error
         } else {
              console.log(`[setupGame] Error occurred, but component unmounted or gameId changed. Ignoring error.`);

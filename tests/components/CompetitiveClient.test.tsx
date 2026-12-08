@@ -8,7 +8,7 @@ import ProtectedRoute from '../../src/components/ProtectedRoute.js';
 import CompetitiveMatch from '../../src/pages/CompetitiveMatch.js';
 
 const mocks=vi.hoisted(()=>({projection:vi.fn(),command:vi.fn(),selection:vi.fn(),channel:vi.fn(),removeChannel:vi.fn(),user:{id:'018f2f9a-4e1c-7b8a-8f2c-0242ac120003',isGuest:false}}));
-vi.mock('../../src/services/competitiveService.js',()=>({competitive:{projection:mocks.projection,command:mocks.command,selection:mocks.selection},competitiveError:(e:Error)=>e.message}));
+vi.mock('../../src/services/competitiveService.js',()=>({competitive:{projection:mocks.projection,command:mocks.command,selection:mocks.selection},competitiveErrorCode:()=> 'unexpected' as const,competitiveErrorKey:()=> 'errors.unexpected' as const}));
 vi.mock('../../src/services/mythicalClient.js',()=>({playHubSupabase:{channel:mocks.channel,removeChannel:mocks.removeChannel}}));
 vi.mock('../../src/hooks/useAuth.js',()=>({useAuth:()=>({user:mocks.user,polygonWallet:null,loading:false})}));
 const other='018f2f9a-4e1c-7b8a-8f2c-0242ac120004',id='018f2f9a-4e1c-7b8a-8f2c-0242ac120002';

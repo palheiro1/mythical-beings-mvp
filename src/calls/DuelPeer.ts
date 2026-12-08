@@ -1,4 +1,5 @@
 import { callSignaling, turnServers, type CallGrant, type CallSignal } from '../services/invitationCall.js';
+import type { CallNotice } from './useInvitationCall.js';
 
 export type Devices = { audio: boolean; video: boolean };
 export const devicesOff = (): Devices => ({ audio: false, video: false });
@@ -10,7 +11,7 @@ type PeerEvents = {
   devices: (devices: Devices) => void;
   broadcast?: (tracks: MediaStreamTrack[], ice: RTCIceServer[]) => void;
   denied: (kind: Kind) => void;
-  ended: (message: string) => void;
+  ended: (notice: CallNotice) => void;
 };
 
 // Negotiated send/receive slots let either player enable a device later without a second offer.
@@ -51,9 +52,9 @@ export class DuelPeer {
           this.events.connected();
           this.sendDevices();
         } else if (pc.connectionState === 'failed') {
-          this.events.ended('Connection lost. You can start a new call.');
+          this.events.ended('connectionLost');
         } else if (pc.connectionState === 'disconnected') {
-          this.disconnected = setTimeout(() => this.events.ended('Connection lost. You can start a new call.'), 8000);
+          this.disconnected = setTimeout(() => this.events.ended('connectionLost'), 8000);
         }
       };
       if (this.grant.seat === 1) {
@@ -61,10 +62,10 @@ export class DuelPeer {
       }
       this.wire = callSignaling(this.grant, signal => this.receive(signal), () => this.announce());
       this.retry = setInterval(() => { if (!this.connected) this.announce(); }, 2000);
-      this.timeout = setTimeout(() => this.events.ended('Could not connect the call. You can try again.'), 35000);
+      this.timeout = setTimeout(() => this.events.ended('connectFailed'), 35000);
       for (const kind of kinds) if (this.choices[kind]) void this.setDevice(kind, true);
     } catch {
-      if (!this.closed) this.events.ended('The call service is unavailable. You can keep playing.');
+      if (!this.closed) this.events.ended('serviceUnavailable');
     }
   }
 
@@ -73,7 +74,7 @@ export class DuelPeer {
       const iceServers = await turnServers(this.matchId, this.clientId, this.grant.epoch, this.grant.audience);
       if (!this.closed) pc.setConfiguration({ ...pc.getConfiguration(), iceServers });
     } catch {
-      if (!this.closed) this.events.ended('Could not renew the private relay. You can start a new call.');
+      if (!this.closed) this.events.ended('relayRenewFailed');
     }
   }
 
@@ -91,7 +92,7 @@ export class DuelPeer {
 
   private receive(signal: CallSignal) {
     if (this.closed) return;
-    if (signal.kind === 'bye') { this.events.ended('Your opponent left the call.'); return; }
+    if (signal.kind === 'bye') { this.events.ended('peerLeft'); return; }
     if (signal.kind === 'devices') {
       this.events.devices({ audio: signal.audio === true, video: signal.video === true });
       return;
@@ -133,7 +134,7 @@ export class DuelPeer {
       this.localDescription = { kind: remote ? 'answer' : 'offer', sdp };
       this.wire?.send(this.localDescription);
     } catch {
-      if (!this.closed) this.events.ended('The private relay could not connect. You can try again.');
+      if (!this.closed) this.events.ended('relayConnectFailed');
     } finally {
       this.negotiating = false;
     }

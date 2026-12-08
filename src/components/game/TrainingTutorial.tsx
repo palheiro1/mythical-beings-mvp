@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, GraduationCap, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
 import { ArenaButton, StatusBadge } from '../ui/index.js';
 
@@ -8,40 +9,43 @@ interface TrainingTutorialProps {
   onClose: (completed: boolean) => void;
 }
 
+// Tutorial steps keep their structure; title/description/targetLabel values are catalog keys
+// resolved at render time so a language switch updates the open dialog.
 const STEPS = [
   {
-    title: 'Welcome to your training duel',
-    description: 'You have two actions each turn. Reduce the Bot’s Power to zero; this practice match has no rewards or wallet requirements.',
+    title: 'lesson.tutorial.overviewTitle',
+    description: 'lesson.tutorial.overviewText',
     targetId: null,
-    targetLabel: 'Training overview',
+    targetLabel: 'lesson.tutorial.overviewLabel',
   },
   {
-    title: 'Draw from the Market',
-    description: 'The Market shows five face-up Knowledge cards. Drawing one normally uses an action and moves it into your hand.',
+    title: 'lesson.tutorial.marketTitle',
+    description: 'lesson.tutorial.marketText',
     targetId: 'market:anchor',
-    targetLabel: 'Market',
+    targetLabel: 'lesson.words.market',
   },
   {
-    title: 'Choose a card in your hand',
-    description: 'Select a Knowledge card first. Check its Wisdom requirement, then choose a Creature with at least that much Wisdom.',
+    title: 'lesson.tutorial.handTitle',
+    description: 'lesson.tutorial.handText',
     targetId: 'hand:anchor',
-    targetLabel: 'Your hand',
+    targetLabel: 'lesson.tutorial.handLabel',
   },
   {
-    title: 'Command your creatures',
-    description: 'With no card selected, choose a Creature to rotate it one step. With a card selected, choose the Creature you want to play it on.',
+    title: 'lesson.tutorial.commandTitle',
+    description: 'lesson.tutorial.commandText',
     targetId: 'table:anchor',
-    targetLabel: 'Your creatures',
+    targetLabel: 'lesson.tutorial.commandLabel',
   },
   {
-    title: 'Finish your turn deliberately',
-    description: 'The action bar shows actions and time remaining. End the turn when ready; the complete event history stays available beside the Market.',
+    title: 'lesson.tutorial.finishTitle',
+    description: 'lesson.tutorial.finishText',
     targetId: 'action:anchor',
-    targetLabel: 'Action bar',
+    targetLabel: 'lesson.tutorial.finishLabel',
   },
 ] as const;
 
 const TrainingTutorial: React.FC<TrainingTutorialProps> = ({ open, onClose }) => {
+  const { t } = useTranslation();
   const registry = useCardRegistry();
   const [stepIndex, setStepIndex] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -110,7 +114,7 @@ const TrainingTutorial: React.FC<TrainingTutorialProps> = ({ open, onClose }) =>
         <div>
           <StatusBadge tone="blue">
             <GraduationCap className="h-3.5 w-3.5" aria-hidden />
-            Guided training · {stepIndex + 1}/{STEPS.length}
+            {t('lesson.tutorial.badge', { step: stepIndex + 1, total: STEPS.length })}
           </StatusBadge>
           <h2
             ref={headingRef}
@@ -118,24 +122,24 @@ const TrainingTutorial: React.FC<TrainingTutorialProps> = ({ open, onClose }) =>
             tabIndex={-1}
             className="mt-3 font-display text-2xl font-black text-slate-50 focus:outline-none"
           >
-            {step.title}
+            {t(step.title)}
           </h2>
         </div>
         <button
           type="button"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-300/50"
           onClick={() => onClose(false)}
-          aria-label="Skip guided training"
+          aria-label={t('lesson.tutorial.skipAria')}
         >
           <X className="h-5 w-5" aria-hidden />
         </button>
       </div>
 
       <p id="training-tutorial-description" className="mt-2 leading-6 text-slate-300">
-        {step.description}
+        {t(step.description)}
       </p>
       <p className="mt-2 text-xs font-bold uppercase tracking-normal text-cyan-200" aria-live="polite">
-        {step.targetId ? `Highlighted: ${step.targetLabel}` : step.targetLabel}
+        {step.targetId ? t('lesson.tutorial.highlighted', { label: t(step.targetLabel) }) : t(step.targetLabel)}
       </p>
 
       <div className="mt-4 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -144,7 +148,7 @@ const TrainingTutorial: React.FC<TrainingTutorialProps> = ({ open, onClose }) =>
           className="min-h-11 px-2 text-sm font-bold text-slate-300 underline decoration-slate-500 underline-offset-4 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-300/40"
           onClick={() => onClose(false)}
         >
-          Skip tutorial
+          {t('lesson.words.skipTutorial')}
         </button>
         <div className="flex gap-2">
           {stepIndex > 0 && (
@@ -154,7 +158,7 @@ const TrainingTutorial: React.FC<TrainingTutorialProps> = ({ open, onClose }) =>
               icon={<ChevronLeft className="h-4 w-4" aria-hidden />}
               onClick={() => setStepIndex((current) => current - 1)}
             >
-              Back
+              {t('lesson.words.back')}
             </ArenaButton>
           )}
           <ArenaButton
@@ -162,7 +166,7 @@ const TrainingTutorial: React.FC<TrainingTutorialProps> = ({ open, onClose }) =>
             icon={isLastStep ? <Check className="h-4 w-4" aria-hidden /> : <ChevronRight className="h-4 w-4" aria-hidden />}
             onClick={advance}
           >
-            {isLastStep ? 'Start playing' : 'Next'}
+            {isLastStep ? t('lesson.tutorial.startPlaying') : t('lesson.words.next')}
           </ArenaButton>
         </div>
       </div>

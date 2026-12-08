@@ -1,5 +1,6 @@
 // File: src/pages/Profile.tsx
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Gem, Trophy, Upload, UserCircle, Zap } from 'lucide-react';
 import { getProfile, PLAYHUB_GAME_ID, supabase, updateProfile as saveProfile } from '../utils/supabase.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -16,6 +17,7 @@ interface ProfileData {
 }
 
 const ProfilePage: React.FC = () => {
+  const { t } = useTranslation();
   const { user, loading: authLoading } = useAuth();
   const playerId = user?.id;
   const [loading, setLoading] = useState(true);
@@ -32,7 +34,8 @@ const ProfilePage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [notification, setNotification] = useState<string | null>(null);
+  // Stable notification keys resolved at render so `t` is not captured in the fetch effect.
+  const [notification, setNotification] = useState<{ key: 'profile.fetchError' | 'profile.saveSuccess' | 'profile.saveError' | 'profile.avatarSuccess' | 'profile.avatarError'; reason?: string } | null>(null);
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -69,7 +72,7 @@ const ProfilePage: React.FC = () => {
           setNewUsername(profile?.username || '');
         } catch (error) {
           console.error('Error fetching profile:', error);
-          setNotification('Could not fetch profile data.');
+          setNotification({ key: 'profile.fetchError' });
         } finally {
           setLoading(false);
         }
@@ -107,10 +110,10 @@ const ProfilePage: React.FC = () => {
       if (!updated) throw new Error('Profile update failed');
 
       setProfileData(prev => ({ ...prev, username: newUsername, avatar_url: avatarUrl }));
-      setNotification('Profile updated successfully!');
+      setNotification({ key: 'profile.saveSuccess' });
     } catch (error) {
       console.error('Error updating profile:', error);
-      setNotification(`Error updating profile: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setNotification({ key: 'profile.saveError', reason: error instanceof Error ? error.message : t('profile.unknownError') });
     } finally {
       setSaving(false);
       setAvatarFile(null); // Clear file input state after attempt
@@ -146,12 +149,12 @@ const ProfilePage: React.FC = () => {
         throw new Error("Could not get public URL for uploaded avatar.");
       }
 
-      setNotification('Avatar uploaded successfully!');
+      setNotification({ key: 'profile.avatarSuccess' });
       return data.publicUrl;
 
     } catch (error) {
       console.error('Error uploading avatar:', error);
-      setNotification(`Error uploading avatar: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setNotification({ key: 'profile.avatarError', reason: error instanceof Error ? error.message : t('profile.unknownError') });
       return null;
     } finally {
       setUploading(false);
@@ -177,8 +180,8 @@ const ProfilePage: React.FC = () => {
       <PageShell contentClassName="flex min-h-[calc(100vh-var(--navbar-height)-64px)] items-center justify-center">
         <Panel className="max-w-md p-6 text-center">
           <UserCircle className="mx-auto h-12 w-12 text-violet-200" aria-hidden />
-          <h1 className="mt-4 font-display text-3xl text-slate-50">Profile unavailable</h1>
-          <p className="mt-2 text-slate-300">Please sign in with Play Hub and link a Polygon wallet to view your profile.</p>
+          <h1 className="mt-4 font-display text-3xl text-slate-50">{t('profile.unavailableTitle')}</h1>
+          <p className="mt-2 text-slate-300">{t('profile.unavailableBody')}</p>
         </Panel>
       </PageShell>
     );
@@ -187,9 +190,9 @@ const ProfilePage: React.FC = () => {
   return (
     <PageShell contentClassName="max-w-6xl space-y-6 pb-24">
       <Panel className="arena-banner p-6 sm:p-8" glow>
-        <StatusBadge tone="violet" className="mb-4">Player Identity</StatusBadge>
-        <h1 className="font-display text-4xl font-black text-slate-50">Profile</h1>
-        <p className="mt-2 text-slate-300">Update your public name and avatar. Stats are read-only.</p>
+        <StatusBadge tone="violet" className="mb-4">{t('profile.badge')}</StatusBadge>
+        <h1 className="font-display text-4xl font-black text-slate-50">{t('profile.title')}</h1>
+        <p className="mt-2 text-slate-300">{t('profile.intro')}</p>
       </Panel>
 
       <form onSubmit={updateProfile} className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
@@ -199,7 +202,7 @@ const ProfilePage: React.FC = () => {
               {profileData.avatar_url ? (
                 <img
                   src={profileData.avatar_url}
-                  alt="Avatar"
+                  alt={t('profile.avatarAlt')}
                   className="h-36 w-36 rounded-full border-4 border-violet-300/35 object-cover shadow-[0_0_44px_rgba(139,92,246,0.28)]"
                 />
               ) : (
@@ -207,12 +210,12 @@ const ProfilePage: React.FC = () => {
                   {profileData.username?.charAt(0).toUpperCase() || '?'}
                 </div>
               )}
-              {uploading && <div className="absolute inset-0 grid place-items-center rounded-full bg-black/60 text-sm text-cyan-100">Uploading...</div>}
+              {uploading && <div className="absolute inset-0 grid place-items-center rounded-full bg-black/60 text-sm text-cyan-100">{t('profile.uploading')}</div>}
             </div>
 
             <label htmlFor="avatar-upload" className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-cyan-300/35 bg-cyan-500/10 px-4 py-2 text-sm font-bold uppercase tracking-normal text-cyan-100 transition hover:bg-cyan-500/15">
               <Upload className="h-4 w-4" aria-hidden />
-              {uploading ? 'Uploading...' : 'Upload New Avatar'}
+              {uploading ? t('profile.uploading') : t('profile.uploadButton')}
             </label>
             <input
               id="avatar-upload"
@@ -222,7 +225,7 @@ const ProfilePage: React.FC = () => {
               disabled={uploading}
               className="hidden"
             />
-            <p className="mt-3 text-xs text-slate-500">JPG, PNG or WEBP. Square images work best.</p>
+            <p className="mt-3 text-xs text-slate-500">{t('profile.uploadHint')}</p>
             {avatarFile && <span className="mt-2 max-w-full truncate text-xs text-cyan-200">{avatarFile.name}</span>}
           </div>
         </Panel>
@@ -230,32 +233,36 @@ const ProfilePage: React.FC = () => {
         <Panel className="p-6">
           <div className="space-y-5">
             <div>
-              <label htmlFor="username" className="mb-2 block text-xs font-bold uppercase tracking-normal text-slate-400">Username</label>
+              <label htmlFor="username" className="mb-2 block text-xs font-bold uppercase tracking-normal text-slate-400">{t('profile.usernameLabel')}</label>
               <Input
                 id="username"
                 type="text"
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="Your public username"
+                placeholder={t('profile.usernamePlaceholder')}
               />
-              <p className="mt-2 text-xs text-slate-500">This is your public name displayed to other players.</p>
+              <p className="mt-2 text-xs text-slate-500">{t('profile.usernameHint')}</p>
             </div>
 
             <ArenaButton type="submit" loading={saving || uploading} fullWidth>
-              {saving || uploading ? 'Saving...' : 'Update Profile'}
+              {saving || uploading ? t('profile.saving') : t('profile.saveButton')}
             </ArenaButton>
           </div>
         </Panel>
       </form>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Games Won" value={profileData.games_won} tone="amber" icon={<Trophy className="h-5 w-5 text-amber-200" aria-hidden />} />
-        <StatCard label="Games Played" value={profileData.games_played} tone="blue" icon={<UserCircle className="h-5 w-5 text-cyan-200" aria-hidden />} />
-        <StatCard label="Season Points" value={profileData.season_points} tone="violet" icon={<Zap className="h-5 w-5 text-violet-200" aria-hidden />} />
-        <StatCard label="GEM" value={profileData.gem_balance} tone="green" icon={<Gem className="h-5 w-5 text-emerald-200" aria-hidden />} />
+        <StatCard label={t('profile.statGamesWon')} value={profileData.games_won} tone="amber" icon={<Trophy className="h-5 w-5 text-amber-200" aria-hidden />} />
+        <StatCard label={t('profile.statGamesPlayed')} value={profileData.games_played} tone="blue" icon={<UserCircle className="h-5 w-5 text-cyan-200" aria-hidden />} />
+        <StatCard label={t('profile.statSeasonPoints')} value={profileData.season_points} tone="violet" icon={<Zap className="h-5 w-5 text-violet-200" aria-hidden />} />
+        <StatCard label={t('profile.statGem')} value={profileData.gem_balance} tone="green" icon={<Gem className="h-5 w-5 text-emerald-200" aria-hidden />} />
       </div>
 
-      <Toast message={notification} tone={notification?.startsWith('Error') ? 'red' : 'green'} className="bottom-auto left-auto right-5 top-20 translate-x-0" />
+      <Toast
+        message={notification ? t(notification.key, { reason: notification.reason ?? '' }) : null}
+        tone={notification?.key === 'profile.saveError' || notification?.key === 'profile.avatarError' ? 'red' : 'green'}
+        className="bottom-auto left-auto right-5 top-20 translate-x-0"
+      />
     </PageShell>
   );
 };

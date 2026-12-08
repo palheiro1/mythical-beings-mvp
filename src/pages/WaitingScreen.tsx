@@ -16,18 +16,40 @@ import { useAuth } from '../hooks/useAuth.js';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { ArenaButton, CopyChip, ErrorRecoveryPanel, Panel, SpinnerEmblem, StatusBadge } from '../components/ui/index.js';
 import type { CompetitionStatus } from '@mythicalb/sdk';
+import { useTranslation } from 'react-i18next';
 import { formatAddress, formatShortId } from '../utils/format.js';
 import { assertPvpEnabled } from '../config/release.js';
 
 const STATUS_POLL_INTERVAL_MS = 4000;
 
+/** Known failures are stable keys translated at render (keeps `t` out of effects);
+ * SDK/network errors stay raw English strings. */
+type WaitingError =
+  | { key: 'waiting.error.deal'; params: { reason: string } }
+  | { key: 'waiting.error.statusChanged'; params: { status: string } }
+  | { key: 'waiting.error.start' | 'waiting.error.notFound' | 'waiting.error.notParticipant' | 'waiting.error.loadFailed' | 'waiting.error.depositFailed' }
+  | string;
+
+type WaitingStatusKey = keyof typeof WaitingStatusLabels;
+const WaitingStatusLabels = {
+  update: 'waiting.status.update',
+  opponent: 'waiting.status.opponent',
+  escrowLoading: 'waiting.status.escrowLoading',
+  escrowPreparing: 'waiting.status.escrowPreparing',
+  stakePrompt: 'waiting.status.stakePrompt',
+  opponentDeposit: 'waiting.status.opponentDeposit',
+  depositsConfirmed: 'waiting.status.depositsConfirmed',
+  ready: 'waiting.status.ready',
+} as const;
+
 const WaitingScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { gameId: sessionId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const [session, setSession] = useState<PlayHubSession | null>(null);
   const [competitionStatus, setCompetitionStatus] = useState<CompetitionStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<WaitingError | null>(null);
   const [loading, setLoading] = useState(true);
   const [depositing, setDepositing] = useState(false);
   const startAttemptedRef = useRef(false);
@@ -56,7 +78,7 @@ const WaitingScreen: React.FC = () => {
 
     if (dealError) {
       startAttemptedRef.current = false;
-      setError(`Could not deal cards: ${dealError.message}`);
+      setError({ key: 'waiting.error.deal', params: { reason: dealError.message ?? '' } });
       setLoading(false);
       return;
     }
@@ -64,7 +86,7 @@ const WaitingScreen: React.FC = () => {
     const started = await startPlayHubSession(sessionId);
     if (!started) {
       startAttemptedRef.current = false;
-      setError('Could not start session.');
+      setError({ key: 'waiting.error.start' });
       setLoading(false);
       return;
     }
@@ -76,7 +98,7 @@ const WaitingScreen: React.FC = () => {
 
       if (dealError) {
         startAttemptedRef.current = false;
-        setError(`Could not deal cards: ${dealError.message}`);
+        setError({ key: 'waiting.error.deal', params: { reason: dealError.message ?? '' } });
         setLoading(false);
         return;
       }
@@ -126,11 +148,11 @@ const WaitingScreen: React.FC = () => {
       try {
         const details = await refreshSession();
         if (!isMounted) return;
-        if (!details) throw new Error('Session not found.');
+        if (!details) throw new Error('waiting.error.notFound');
 
         const isParticipant = details.participants?.some(p => p.player_id === user.id);
         if (!isParticipant) {
-          navigate('/lobby', { replace: true, state: { message: 'You are not part of that session.' } });
+          navigate('/lobby', { replace: true, state: { message: 'waiting.error.notParticipant' } });
           return;
         }
 
@@ -148,7 +170,7 @@ const WaitingScreen: React.FC = () => {
           return;
         }
         if (readyDetails.status !== 'waiting') {
-          navigate('/lobby', { replace: true, state: { message: `Session status is ${readyDetails.status}.` } });
+          navigate('/lobby', { replace: true, state: { message: `waiting.error.statusChanged:${readyDetails.status}` } });
           return;
         }
 
@@ -185,7 +207,7 @@ const WaitingScreen: React.FC = () => {
         });
       } catch (err: any) {
         if (!isMounted) return;
-        setError(err.message || 'Failed to load session.');
+        setError(err.message || { key: 'waiting.error.loadFailed' });
         setLoading(false);
       }
     };
@@ -263,7 +285,7 @@ const WaitingScreen: React.FC = () => {
       const latest = await refreshSession();
       if (latest) await startAndDealIfHost(latest);
     } catch (err: any) {
-      setError(err.message || 'Could not deposit GEM stake.');
+      setError(err.message || { key: 'waiting.error.depositFailed' });
     } finally {
       setDepositing(false);
     }
@@ -272,20 +294,27 @@ const WaitingScreen: React.FC = () => {
   if (authLoading || loading) {
     return (
       <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
-        <SpinnerEmblem label="Loading session..." />
+        <SpinnerEmblem label={t('waiting.loading')} />
       </div>
     );
   }
 
   if (error) {
+    const errorText = typeof error === 'string'
+      ? error
+      : error.key === 'waiting.error.deal'
+        ? t(error.key, error.params)
+        : error.key === 'waiting.error.statusChanged'
+          ? t(error.key, error.params)
+          : t(error.key);
     return (
       <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
         <ErrorRecoveryPanel
-          title="Session unavailable"
-          message={error}
+          title={t('waiting.errorTitle')}
+          message={errorText}
           onBack={() => navigate('/lobby')}
           onRetry={() => window.location.reload()}
-          backLabel="Back to Lobby"
+          backLabel={t('waiting.back')}
         />
       </div>
     );
@@ -301,26 +330,26 @@ const WaitingScreen: React.FC = () => {
   const canDeposit = Boolean(isCompetitive && hasTwoPlayers && currentDeposit?.status !== 'confirmed');
   const waitingForDepositAuth = Boolean(isCompetitive && hasTwoPlayers && currentDeposit?.status !== 'confirmed' && !competitionStatus?.depositAuthorization);
   const sessionCode = session?.code ?? '';
-  let waitingStatus = 'Waiting for session update...';
+  let waitingStatus: WaitingStatusKey = 'update';
 
   if (isCompetitive) {
     if (!hasTwoPlayers) {
-      waitingStatus = 'Waiting for opponent to join with this code.';
+      waitingStatus = 'opponent';
     } else if (!competitionStatus) {
-      waitingStatus = 'Loading Polygon escrow status...';
+      waitingStatus = 'escrowLoading';
     } else if (waitingForDepositAuth) {
-      waitingStatus = 'Preparing Polygon deposit authorization...';
+      waitingStatus = 'escrowPreparing';
     } else if (canDeposit) {
-      waitingStatus = 'Deposit your GEM stake to continue.';
+      waitingStatus = 'stakePrompt';
     } else if (currentDeposit?.status === 'confirmed' && confirmedDeposits < maxPlayers) {
-      waitingStatus = 'Waiting for opponent deposit.';
+      waitingStatus = 'opponentDeposit';
     } else if (confirmedDeposits >= maxPlayers) {
-      waitingStatus = 'Deposits confirmed. Starting match...';
+      waitingStatus = 'depositsConfirmed';
     }
   } else if (participantCount < maxPlayers) {
-    waitingStatus = 'Waiting for opponent to join with this code.';
+    waitingStatus = 'opponent';
   } else if (readyCount < maxPlayers) {
-    waitingStatus = 'Waiting for players to be ready.';
+    waitingStatus = 'ready';
   }
 
   return (
@@ -347,44 +376,44 @@ const WaitingScreen: React.FC = () => {
         <Panel className="p-6 sm:p-8" glow>
           <StatusBadge tone="violet" className="mb-5">
             <Signal className="h-3.5 w-3.5" aria-hidden />
-            {isCompetitive ? 'Competitive GEM' : 'Live Session'}
+            {isCompetitive ? t('waiting.badgeCompetitive') : t('waiting.badgeLive')}
           </StatusBadge>
-          <h1 className="font-display text-4xl font-black text-slate-50">Waiting for Opponent...</h1>
+          <h1 className="font-display text-4xl font-black text-slate-50">{t('waiting.title')}</h1>
           <p className="mt-3 text-sm text-slate-400">
             {isCompetitive
-              ? 'The match starts after both players deposit their GEM stake on Polygon.'
-              : 'Share the session code with your opponent. The match starts automatically when everyone is ready.'}
+              ? t('waiting.subtitleCompetitive')
+              : t('waiting.subtitleCasual')}
           </p>
 
           <div className="mt-8">
-            <p className="text-xs font-bold uppercase tracking-normal text-slate-500">Session Code</p>
+            <p className="text-xs font-bold uppercase tracking-normal text-slate-500">{t('waiting.codeLabel')}</p>
             {session?.code ? (
               <CopyChip value={session.code} className="state-relic mt-3 justify-center px-6 py-4 text-4xl font-black tracking-normal text-amber-100 sm:text-5xl" />
             ) : (
-              <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-6 py-4 text-slate-500">No code available</div>
+              <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-6 py-4 text-slate-500">{t('waiting.noCode')}</div>
             )}
           </div>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <div className="surface-obsidian rounded-xl border p-4">
-              <p className="text-xs font-bold uppercase tracking-normal text-slate-500">Players Ready</p>
+              <p className="text-xs font-bold uppercase tracking-normal text-slate-500">{t('waiting.playersReady')}</p>
               <p className="mt-2 text-4xl font-black text-cyan-200">{readyCount}<span className="text-slate-500">/{maxPlayers}</span></p>
             </div>
             <div className="flex items-center justify-center rounded-xl border border-emerald-300/20 bg-emerald-500/10 p-4">
               <StatusBadge tone="green">
                 <Users className="h-3.5 w-3.5" aria-hidden />
-                {participantCount}/{maxPlayers} players
+                {t('waiting.playersCount', { n: participantCount, max: maxPlayers })}
               </StatusBadge>
             </div>
           </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div className="surface-obsidian rounded-xl border p-4">
-              <p className="text-xs font-bold uppercase tracking-normal text-slate-500">Mode</p>
-              <p className="mt-2 text-lg font-black text-slate-100">{isCompetitive ? 'Competitive GEM' : 'Casual'}</p>
+              <p className="text-xs font-bold uppercase tracking-normal text-slate-500">{t('waiting.modeLabel')}</p>
+              <p className="mt-2 text-lg font-black text-slate-100">{isCompetitive ? t('waiting.badgeCompetitive') : t('waiting.badgeCasual')}</p>
             </div>
             <div className="surface-obsidian rounded-xl border p-4">
-              <p className="text-xs font-bold uppercase tracking-normal text-slate-500">Session</p>
+              <p className="text-xs font-bold uppercase tracking-normal text-slate-500">{t('waiting.sessionLabel')}</p>
               <p className="mt-2 font-mono text-lg font-black text-amber-100">{sessionCode || formatShortId(sessionId, 6)}</p>
             </div>
           </div>
@@ -393,11 +422,11 @@ const WaitingScreen: React.FC = () => {
             <div className="state-relic mt-6 rounded-xl border p-4 text-left">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-normal text-amber-100/70">Polygon escrow</p>
-                  <p className="mt-1 text-2xl font-black text-amber-100">{competitionStatus?.stake_gem ?? '?'} GEM</p>
+                  <p className="text-xs font-bold uppercase tracking-normal text-amber-100/70">{t('waiting.escrowLabel')}</p>
+                  <p className="mt-1 text-2xl font-black text-amber-100">{t('waiting.stakeAmount', { amount: competitionStatus?.stake_gem ?? '?' })}</p>
                 </div>
                 <StatusBadge tone={competitionStatus?.status === 'ready' ? 'green' : 'amber'}>
-                  {confirmedDeposits}/{maxPlayers} deposits
+                  {t('waiting.depositsCount', { n: confirmedDeposits, max: maxPlayers })}
                 </StatusBadge>
               </div>
 
@@ -420,7 +449,7 @@ const WaitingScreen: React.FC = () => {
                   onClick={() => void handleDepositStake()}
                   fullWidth
                 >
-                  {waitingForDepositAuth ? 'Waiting for authorization' : `Deposit ${competitionStatus?.stake_gem ?? ''} GEM`}
+                  {waitingForDepositAuth ? t('waiting.depositWaitAuth') : t('waiting.depositButton', { amount: competitionStatus?.stake_gem ?? '' })}
                 </ArenaButton>
               )}
             </div>
@@ -428,19 +457,19 @@ const WaitingScreen: React.FC = () => {
 
           <details className="mt-6 rounded-xl border border-white/10 bg-white/[0.035] p-4 text-left">
             <summary className="cursor-pointer text-xs font-bold uppercase tracking-normal text-slate-400">
-              Technical details
+              {t('waiting.detailsSummary')}
             </summary>
             <div className="mt-4 grid gap-3">
-              {sessionId && <CopyChip label="Session ID" value={sessionId} className="max-w-full" />}
-              {sessionCode && <CopyChip label="Code" value={sessionCode} className="max-w-full" />}
+              {sessionId && <CopyChip label={t('waiting.copySessionId')} value={sessionId} className="max-w-full" />}
+              {sessionCode && <CopyChip label={t('waiting.copyCode')} value={sessionCode} className="max-w-full" />}
               {(competitionStatus?.deposits ?? []).map((deposit) => (
-                <CopyChip key={`wallet-${deposit.player_id}`} label="Wallet" value={deposit.wallet_address} className="max-w-full" />
+                <CopyChip key={`wallet-${deposit.player_id}`} label={t('waiting.copyWallet')} value={deposit.wallet_address} className="max-w-full" />
               ))}
             </div>
           </details>
 
           <div className="mt-8">
-            <SpinnerEmblem label={waitingStatus} />
+            <SpinnerEmblem label={t(WaitingStatusLabels[waitingStatus])} />
           </div>
         </Panel>
 
@@ -451,7 +480,7 @@ const WaitingScreen: React.FC = () => {
           icon={<ArrowLeft className="h-4 w-4" aria-hidden />}
           onClick={() => navigate('/lobby')}
         >
-          Back to Lobby
+          {t('waiting.back')}
         </ArenaButton>
       </div>
     </div>

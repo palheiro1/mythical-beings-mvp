@@ -328,3 +328,34 @@ button:disabled {
   outline-offset: 4px;
   box-shadow: 0 0 0 9999px rgba(2, 6, 18, 0.48), 0 0 30px rgba(34, 211, 238, 0.32);
 }
+
+/* Language selector (shared between the cog-wheel dialog and the NavBar dropdown,
+   so these styles live in the global stylesheet). */
+.wd-language-menu { border: 0; margin: 0; padding: 0; min-width: 0; }
+.wd-language-menu legend { padding: 0 0 2px; font-weight: 700; color: #d8f3ef; }
+.wd-language-menu > p { margin: 0 0 10px; font-size: 13px; color: #9fc4bf; }
+.wd-language-options { display: grid; gap: 6px; }
+.wd-language-option { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 6px 10px; border: 1px solid #2c4a47; border-radius: 8px; background: #10302f; cursor: pointer; }
+.wd-language-option:hover { background: #263e3d; }
+.wd-language-option:has(input:focus-visible) { outline: 2px solid #6ee7dd; outline-offset: 2px; }
+.wd-language-option:has(input:checked) { border-color: #6ee7dd; background: #1d4540; }
+.wd-language-option input[type='radio'] { accent-color: #6ee7dd; width: 16px; height: 16px; }
+.wd-language-option span[lang] { font-weight: 600; color: #e9fbf7; }
+.wd-language-error { margin: 10px 0 0; color: #ffb3a1; font-size: 13px; }
+.wd-nav-language { position: relative; }
+.wd-nav-language summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 8px; border-radius: 8px; color: #e2e8f0; }
+.wd-nav-language summary::-webkit-details-marker { display: none; }
+.wd-nav-language summary:hover { background: rgb(255 255 255 / 0.06); }
+.wd-nav-language-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 50;
+  width: max-content;
+  min-width: 230px;
+  padding: 12px;
+  border: 1px solid #aa8b56;
+  border-radius: 10px;
+  background: #152e32;
+  box-shadow: 0 6px 18px #071114c9;
+}

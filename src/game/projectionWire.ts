@@ -5,6 +5,7 @@ import type {
   ProjectedPlayerState,
 } from './projections.js';
 import type { Creature, Knowledge } from './types.js';
+import type { EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/i;
@@ -29,6 +30,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> => (
 const hasOnlyKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
   const allowed = new Set(keys);
   return Object.keys(value).every((key) => allowed.has(key));
+};
+
+const isMessageParam = (value: unknown): boolean => (
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || value === null
+);
+
+/**
+ * Structured engine message on the wire: `{ id, params? }` with scalar params only.
+ * IDs and params are data, never display text, so a bounded shape check is enough.
+ */
+export const isEngineMessageWire = (value: unknown): value is EngineMessage => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'params'])) return false;
+  if (!isString(value.id, 128) || !value.id.startsWith('engine.')) return false;
+  if (value.params === undefined) return true;
+  if (!isRecord(value.params)) return false;
+  const params = Object.values(value.params);
+  return params.length <= 32 && params.every(isMessageParam);
 };
 
 const isString = (value: unknown, max = 512): value is string => (
@@ -156,6 +174,7 @@ const isProjectedPendingEffect = (value: unknown): value is ProjectedPendingEffe
     'id',
     'type',
     'prompt',
+    'promptMessage',
     'optional',
     'choices',
   ])) return false;
@@ -168,14 +187,16 @@ const isProjectedPendingEffect = (value: unknown): value is ProjectedPendingEffe
     && value.choices.length <= 100
     && value.choices.every((choice) => (
       isRecord(choice)
-      && hasOnlyKeys(choice, ['key', 'kind', 'label', 'image', 'creatureId'])
+      && hasOnlyKeys(choice, ['key', 'kind', 'label', 'image', 'creatureId', 'cardId'])
       && /^choice-[1-9][0-9]*$/.test(String(choice.key))
       && typeof choice.kind === 'string'
       && CHOICE_KINDS.has(choice.kind)
       && isString(choice.label, 512)
       && (choice.image === undefined || isString(choice.image, 2_048))
       && (choice.creatureId === undefined || isString(choice.creatureId, 64))
-    ));
+      && (choice.cardId === undefined || isString(choice.cardId, 64))
+    ))
+    && (value.promptMessage === undefined || isEngineMessageWire(value.promptMessage));
 };
 
 /** Strict v1 wire guard. Unknown fields are rejected to avoid accidentally surfacing secrets. */
@@ -198,6 +219,7 @@ export function isGameProjectionWire(value: unknown): value is GameProjection {
     'deckCount',
     'pendingEffect',
     'log',
+    'logMessages',
     'seedCommitment',
     'turnDeadline',
   ])) return false;
@@ -228,6 +250,11 @@ export function isGameProjectionWire(value: unknown): value is GameProjection {
     || !Array.isArray(value.log)
     || value.log.length > 2_000
     || !value.log.every((entry) => typeof entry === 'string' && entry.length <= 2_048)
+    || (value.logMessages !== undefined && (
+      !Array.isArray(value.logMessages)
+      || value.logMessages.length > value.log.length
+      || !value.logMessages.every(isEngineMessageWire)
+    ))
     || (value.seedCommitment !== undefined && (
       typeof value.seedCommitment !== 'string' || !SHA256_PATTERN.test(value.seedCommitment)
     ))

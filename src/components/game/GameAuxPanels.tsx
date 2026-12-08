@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Knowledge } from '../../game/types.js';
+import type { EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
+import { useTranslation } from 'react-i18next';
 import MarketColumn from './MarketColumn.js';
 import Logs from './Logs.js';
+import type { LogPlayerLabels } from '../../i18n/engineText.js';
 
 interface GameAuxPanelsProps {
   marketCards: Knowledge[];
@@ -10,7 +13,8 @@ interface GameAuxPanelsProps {
   isMyTurn: boolean;
   phase: 'knowledge' | 'action' | 'end';
   logs: string[];
-  playerLabels?: Record<string, string>;
+  logMessages?: EngineMessage[];
+  playerLabels?: LogPlayerLabels;
   onDrawKnowledge: (knowledgeId: string) => void;
 }
 
@@ -26,10 +30,12 @@ const GameAuxPanels: React.FC<GameAuxPanelsProps> = ({
   isMyTurn,
   phase,
   logs,
+  logMessages,
   playerLabels,
   onDrawKnowledge,
 }) => {
   const registry = useCardRegistry();
+  const { t } = useTranslation();
   const [isDesktop, setIsDesktop] = useState(getIsDesktop);
 
   useEffect(() => {
@@ -56,7 +62,7 @@ const GameAuxPanels: React.FC<GameAuxPanelsProps> = ({
 
   const renderLogsPanel = () => (
     <div className="h-full min-h-0" ref={(el) => { if (el) registry.register('discard:anchor', el); }}>
-      <Logs logs={logs} playerLabels={playerLabels} />
+      <Logs logs={logs} logMessages={logMessages} playerLabels={playerLabels} />
     </div>
   );
 
@@ -74,16 +80,16 @@ const GameAuxPanels: React.FC<GameAuxPanelsProps> = ({
   }
 
   return (
-    <aside className="order-3 grid min-h-0 gap-2 md:grid-cols-2" aria-label="Market and game information">
+    <aside className="order-3 grid min-h-0 gap-2 md:grid-cols-2" aria-label={t('table.marketInfoAria')}>
       <details open className="min-h-0">
         <summary className="mb-2 cursor-pointer rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-bold uppercase tracking-normal text-slate-200">
-          Market · {marketCards.length} face-up {marketCards.length === 1 ? 'card' : 'cards'}
+          {t('table.marketSummary', { count: marketCards.length })}
         </summary>
         {renderMarketPanel()}
       </details>
       <details open className="min-h-0">
         <summary className="mb-2 cursor-pointer rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-bold uppercase tracking-normal text-slate-200">
-          Game history · {logs.length} {logs.length === 1 ? 'event' : 'events'}
+          {t('table.historySummary', { count: logs.length })}
         </summary>
         {renderLogsPanel()}
       </details>

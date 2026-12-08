@@ -9,6 +9,7 @@ import TrainingSoundControls from '../training/TrainingSoundControls.js';
 import DuelTargetChoices from '../game/DuelTargetChoices.js';
 import DuelEffectHistory from '../game/DuelEffectHistory.js';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowRight, Flag, History, Layers, Swords, Trophy, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { CompetitiveCommand } from '@mythicalb/wisdom-duel-engine';
@@ -22,12 +23,14 @@ import TrainingDialog from '../training/TrainingDialog.js';
 import PlayCardFace from '../training/PlayCardFace.js';
 import { DuelTrays, type TrayTab } from '../training/TrainingTrays.js';
 import { getCardPresentation } from '../../utils/digitalCards.js';
+import { localizeCardName, localizePendingChoice, localizePendingPrompt } from '../../i18n/engineText.js';
 function LiveHeader({ projection, onRules, children }: { projection: ArenaProjection; onRules: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
   const remaining = useMatchClock(projection);
   const running = projection.clock.runningPlayerId;
   const seconds = running ? Math.ceil(remaining(running) / 1000) : 0;
   const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-  return <ArenaHeader onRules={onRules} clock={projection.outcome ? undefined : projection.clock.suspendedAt ? 'Clock paused' : time}
+  return <ArenaHeader onRules={onRules} clock={projection.outcome ? undefined : projection.clock.suspendedAt ? t('competitive.clockPaused') : time}
     warning={running && !projection.clock.suspendedAt && seconds <= 10 ? seconds <= 5 ? 'red' : 'amber' : undefined}>{children}</ArenaHeader>;
 }
 
@@ -49,12 +52,13 @@ function useStartCountdown(startsAt: string | undefined, serverNow: string) {
   return left > 0 ? Math.ceil(left / 1000) : left > -650 ? 'Go!' : null;
 }
 
+/** Stable outcome keys; `t(outcomeReasons[reason])` resolves the copy at render time. */
 const outcomeReasons = {
-  timeout: 'One player ran out of time.',
-  resign: 'One player conceded the duel.',
-  power: 'One player ran out of Power.',
-  draw: 'The duel ended in a draw.',
-};
+  timeout: 'competitive.outcome.timeout',
+  resign: 'competitive.outcome.resign',
+  power: 'competitive.outcome.power',
+  draw: 'competitive.outcome.draw',
+} as const;
 
 export default function ChallengeArena({ projection, playerId, lobbyPath, casualDuel = false, sending = false, retryable = false, error = '', send, observer, callControls, ratingResult }: {
   projection: ArenaProjection; playerId?: string; lobbyPath: string; casualDuel?: boolean; sending?: boolean; retryable?: boolean;
@@ -63,12 +67,15 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
   observer?: { turnLabel: string; latest: string; history: ReactNode };
 }) {
   const seat = playerId ?? projection.players[0].id;
-  const modeName = casualDuel ? 'Casual duel' : projection.mode === 'wager' ? (projection.clock.reconnectUsed ? 'Hardcore duel' : 'Wager duel') : projection.mode === 'league' && !lobbyPath.startsWith('/challenge') ? 'League duel' : 'Weekly challenge';
-  const lobbyLabel = observer ? 'Live duels' : casualDuel ? 'Player duels' : projection.mode === 'wager' ? 'Wagers' : 'Standings';
+  const { t } = useTranslation();
+  const modeKey = casualDuel ? 'competitive.mode.casual' : projection.mode === 'wager' ? (projection.clock.reconnectUsed ? 'competitive.mode.hardcore' : 'competitive.mode.wager') : projection.mode === 'league' && !lobbyPath.startsWith('/challenge') ? 'competitive.mode.league' : 'competitive.mode.weekly';
+  const mode = t(modeKey);
+  const lobbyKey = observer ? 'competitive.lobby.liveDuels' : casualDuel ? 'competitive.lobby.playerDuels' : projection.mode === 'wager' ? 'competitive.lobby.wagers' : 'competitive.lobby.standings';
+  const lobbyLabel = t(lobbyKey);
   const [tab, setTab] = useState<TrayTab>('market');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspection, setInspection] = useState<DisplayCard | null>(null);
-  const [dialog, setDialog] = useState<'history' | 'discard' | 'resign' | 'sound' | 'rules' | null>(null);
+  const [dialog, setDialog] = useState<'history' | 'discard' | 'resign' | 'sound' | 'language' | 'rules' | null>(null);
   const [resultDismissed, setResultDismissed] = useState(false);
   const closeInspection = useCallback(() => setInspection(null), []);
   const direct = useDirectCards();
@@ -93,10 +100,10 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
   const hasResultDialog = Boolean(outcome && !resultDismissed && !retryable && !motion.presenting);
   const hasPendingDialog = !observer && Boolean(pending && !inspection && !outcome && !suspended);
   const activeSide = pregame || outcome || suspended || !choosing ? undefined : choosing === seat ? 'player' : 'opponent';
-  const selectedHint = selected && (getCardPresentation(selected, 0).current.kind === 'damage'
-    ? `Play ${selected.name} on a creature. Its cycle damage resolves in your next Knowledge Phase.`
-    : `Play ${selected.name} on one of your creatures.`);
-  const message = error || observer?.latest || (outcome ? 'The duel is over.' : suspended ? 'The clocks are paused while this duel is reviewed.' : pending ? 'Choose a target to resolve the effect.' : !canAct ? 'Waiting for the opponent.' : selectedHint || 'Draw from the market, rotate a card in play, or select a card from your hand.');
+  const selectedHint = selected && (getCardPresentation(selected, 0, t).current.kind === 'damage'
+    ? t('competitive.hint.creatureTarget', { name: selected.name })
+    : t('competitive.hint.creatureAny', { name: selected.name }));
+  const message = error || observer?.latest || (outcome ? t('competitive.status.duelOver') : suspended ? t('competitive.status.clocksPaused') : pending ? t('competitive.status.chooseTarget') : !canAct ? t('competitive.status.waitingOpponent') : selectedHint || t('competitive.status.marketHint'));
 
   const play = async (command: CompetitiveCommand) => {
     if (!send || observer) return;
@@ -108,30 +115,31 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
 
   const myTurn = projection.currentPlayerId === seat;
   const lights = { remaining: actionsLeft, total: projection.actionsPerTurn };
-  const turnLabel = observer?.turnLabel ?? (outcome ? 'Duel complete' : suspended ? 'Duel paused' : pregame ? 'Getting ready' : pending || choosing !== projection.currentPlayerId ? (choosing === seat ? 'Your decision' : 'Opponent’s decision') : myTurn ? 'Your turn' : 'Opponent’s turn');
-  const title = observer ? 'Spectating — ' + modeName : 'Wisdom Duel — ' + (modeName === 'Weekly challenge' ? 'Weekly Challenge duel' : modeName);
+  const turnLabel = observer?.turnLabel ?? (outcome ? t('competitive.turnLabel.complete') : suspended ? t('competitive.turnLabel.paused') : pregame ? t('competitive.turnLabel.ready') : pending || choosing !== projection.currentPlayerId ? (choosing === seat ? t('competitive.turnLabel.yourDecision') : t('competitive.turnLabel.opponentDecision')) : myTurn ? t('competitive.turnLabel.yourTurn') : t('competitive.turnLabel.opponentTurn'));
+  const title = observer ? t('competitive.title.spectating', { mode }) : t('competitive.title.arena', { mode: modeKey === 'competitive.mode.weekly' ? t('competitive.mode.weeklyTitle') : mode });
   return <DuelArena root={root} layer={layer} direct={direct} activeSide={activeSide} unlock={audio.unlock} title={title} announcement={motion.announcement}
     header={<LiveHeader projection={projection} onRules={() => setDialog('rules')}>
       {callControls}
       <TrainingSoundControls preferences={audio.preferences} update={audio.update} error={audio.error} play={audio.presentation.play}
-        open={dialog === 'sound' && !inspection} onOpen={() => setDialog('sound')} onClose={() => setDialog(null)} />
+        open={dialog === 'sound' && !inspection} onOpen={() => setDialog('sound')} onClose={() => setDialog(null)}
+        languageOpen={dialog === 'language' && !inspection} onOpenLanguage={() => setDialog('language')} onCloseLanguage={() => setDialog(null)} />
     </LiveHeader>}>
-    {!suspended && !outcome && (pregame || countdown === 'Go!') && <div className="wd-start-overlay" role="status"><strong>{projection.clock.waitingForBoards ? 'Waiting for both players' : countdown}</strong></div>}
+    {!suspended && !outcome && (pregame || countdown === 'Go!') && <div className="wd-start-overlay" role="status"><strong>{projection.clock.waitingForBoards ? t('competitive.waitingBothPlayers') : countdown === 'Go!' ? t('competitive.go') : countdown}</strong></div>}
     <div className="wd-game-layout">
-      <DuelBoard player={mine} opponent={rival} opponentLabel="Opponent’s creatures" direct={direct} onInspect={setInspection}
-        guidance={direct ? 'Your creatures · Tap to play · ⓘ Details' : undefined}
+      <DuelBoard player={mine} opponent={rival} opponentLabel={t('competitive.boardOpponentLabel')} direct={direct} onInspect={setInspection}
+        guidance={direct ? t('competitive.boardGuidanceTap') : undefined}
         hud={{
-          player: <PowerMedallion owner={seat} side="player" label={observer ? 'Player 1' : 'Your'} power={mine.power} actions={myTurn && !outcome ? lights : undefined} />,
-          opponent: <PowerMedallion owner={rival.id} side="opponent" label={observer ? 'Player 2' : 'Opponent’s'} power={rival.power} handSize={rival.hand.count} actions={!myTurn && !outcome ? lights : undefined} />,
+          player: <PowerMedallion owner={seat} side="player" label={observer ? t('tray.playerN', { index: 1 }) : t('game.your')} power={mine.power} actions={myTurn && !outcome ? lights : undefined} />,
+          opponent: <PowerMedallion owner={rival.id} side="opponent" label={observer ? t('tray.playerN', { index: 2 }) : t('competitive.opponentSeat')} power={rival.power} handSize={rival.hand.count} actions={!myTurn && !outcome ? lights : undefined} />,
           turn: <TurnCallout turn={projection.turn} playerId={choosing ?? projection.currentPlayerId} label={turnLabel} complete={!!outcome}
-            prompt={projection.clock.reconnectFor ? (projection.clock.reconnectFor === seat ? 'Reconnect and make a move before the grace timer expires.' : 'Waiting for your opponent to reconnect.') : pending?.prompt || (choosing !== projection.currentPlayerId && !pregame && !outcome ? 'Waiting for a response.' : '')} />,
+            prompt={projection.clock.reconnectFor ? (projection.clock.reconnectFor === seat ? t('competitive.prompt.reconnectYou') : t('competitive.prompt.reconnectOpponent')) : (pending ? localizePendingPrompt(t, pending) : '') || (choosing !== projection.currentPlayerId && !pregame && !outcome ? t('competitive.prompt.waitingResponse') : '')} />,
         }}
         creatureAction={observer ? undefined : (creature, knowledge) => {
           const handInstanceId = selected?.instanceId;
           const valid = canSpend && (Boolean(handInstanceId) || (creature.rotation ?? 0) < 270);
           return {
             playing: Boolean(handInstanceId),
-            label: selected ? `Play ${selected.name} on ${creature.name}` : `Rotate ${creature.name}`,
+            label: selected ? t('board.playOn', { card: localizeCardName(t, selected.id, selected.name), creature: localizeCardName(t, creature.id, creature.name) }) : t('board.rotateName', { creature: localizeCardName(t, creature.id, creature.name) }),
             replacement: selected ? knowledge?.name : undefined,
             highlighted: valid && Boolean(selected),
             valid,
@@ -143,8 +151,8 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
           };
         }}
         knowledgeAction={observer ? undefined : (creature, card) => ({
-          label: `Rotate Knowledge card ${card.name}`,
-          reason: `Rotate Knowledge card ${card.name}`,
+          label: t('competitive.rotateKnowledgeName', { name: localizeCardName(t, card.id, card.name) }),
+          reason: t('competitive.rotateKnowledgeName', { name: localizeCardName(t, card.id, card.name) }),
           valid: canSpend && Boolean(card.instanceId),
           onActivate: () => {
             if (canSpend && card.instanceId) void play({ type: 'rotate_knowledge', creatureId: creature.id, fieldInstanceId: card.instanceId });
@@ -153,7 +161,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
       <DuelTrays playerId={seat} hiddenHands={observer ? [mine.hand.count, rival.hand.count] : undefined} marketList hand={hand} market={projection.market} deckCount={projection.deckCount} tab={tab}
         setTab={setTab} selectedId={selected?.instanceId ?? null} direct={direct} onInspect={setInspection}
         cardAction={observer ? undefined : (card, inMarket) => ({
-          label: `${inMarket ? 'Draw' : 'Select'} ${card.name}`,
+          label: t(inMarket ? 'tray.drawName' : 'tray.selectName', { name: localizeCardName(t, card.id, card.name) }),
           valid: canSpend && Boolean(card.instanceId),
           pressed: inMarket ? undefined : card.instanceId === selectedId,
           onActivate: () => {
@@ -169,75 +177,75 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
         <p className={error ? 'wd-error' : motion.summary && !selected && !pending ? 'wd-idle-hint' : undefined} role={error ? 'alert' : 'status'}>{message}</p>
         <ActionLog entries={flattenHistory(motion.history, 8)} lines={logLines} />
         <div className="wd-action-meta">
-          <span>{canAct ? `${actionsLeft} / ${projection.actionsPerTurn} actions left` : modeName}</span>
+          <span>{canAct ? t('competitive.actionsLeft', { left: actionsLeft, total: projection.actionsPerTurn }) : mode}</span>
 
         </div>
       </div>
       <div className="wd-action-buttons">
         <Link to={lobbyPath} className="wd-icon-button" aria-label={lobbyLabel} title={lobbyLabel}>{casualDuel ? <Swords size={18} /> : <Trophy size={18} />}</Link>
-        {selected ? <button type="button" className="wd-icon-button" aria-label="Cancel card selection" onClick={() => setSelectedId(null)}><X size={18} /></button> : null}
-        <button type="button" className="wd-discard-button" data-motion-anchor="discard" aria-label="Discard pile" onClick={() => setDialog('discard')}><Layers size={17} /><span>{projection.discardPile.length}</span><span className="wd-discard-label">Discards</span></button>
-        <button type="button" className="wd-icon-button" aria-label="Game history" onClick={() => setDialog('history')}><History size={18} /></button>
-        {!observer && !outcome && !suspended && !pregame ? <button type="button" className="wd-icon-button" aria-label="Concede match" disabled={sending || retryable} onClick={() => setDialog('resign')}><Flag size={17} /></button> : null}
-        {observer ? null : retryable ? <button type="button" className="wd-button wd-button-primary" disabled={sending} onClick={() => void send?.()}>Retry last move</button>
-          : outcome ? <button type="button" className="wd-button wd-button-primary" onClick={() => setResultDismissed(false)}>View Result</button>
-            : <button type="button" className="wd-button wd-button-primary" disabled={!canAct} onClick={() => void play({ type: 'end_turn' })}>End Turn <ArrowRight size={16} /></button>}
+        {selected ? <button type="button" className="wd-icon-button" aria-label={t('competitive.aria.cancelSelection')} onClick={() => setSelectedId(null)}><X size={18} /></button> : null}
+        <button type="button" className="wd-discard-button" data-motion-anchor="discard" aria-label={t('competitive.aria.discard')} onClick={() => setDialog('discard')}><Layers size={17} /><span>{projection.discardPile.length}</span><span className="wd-discard-label">{t('competitive.aria.discardLabel')}</span></button>
+        <button type="button" className="wd-icon-button" aria-label={t('table.gameHistory')} onClick={() => setDialog('history')}><History size={18} /></button>
+        {!observer && !outcome && !suspended && !pregame ? <button type="button" className="wd-icon-button" aria-label={t('competitive.aria.concede')} disabled={sending || retryable} onClick={() => setDialog('resign')}><Flag size={17} /></button> : null}
+        {observer ? null : retryable ? <button type="button" className="wd-button wd-button-primary" disabled={sending} onClick={() => void send?.()}>{t('competitive.aria.retry')}</button>
+          : outcome ? <button type="button" className="wd-button wd-button-primary" onClick={() => setResultDismissed(false)}>{t('competitive.aria.viewResult')}</button>
+            : <button type="button" className="wd-button wd-button-primary" disabled={!canAct} onClick={() => void play({ type: 'end_turn' })}>{t('history.endTurn')} <ArrowRight size={16} /></button>}
       </div>
     </footer>
     <div className="wd-match-links"><Link className="wd-text-button" to={lobbyPath}>{lobbyLabel}</Link>
-      {!observer && !outcome && <Link className="wd-text-button" to={`/watch/${projection.matchId}`} target="_blank" rel="noopener noreferrer">Open spectator view</Link>}
-      <span>{modeName} · Play Hub</span></div>
+      {!observer && !outcome && <Link className="wd-text-button" to={`/watch/${projection.matchId}`} target="_blank" rel="noopener noreferrer">{t('competitive.aria.spectatorView')}</Link>}
+      <span>{t('competitive.playHubSuffix', { mode })}</span></div>
 
-    {hasResultDialog && outcome ? <TrainingDialog title={observer ? observer.turnLabel : outcome.winnerId === null ? 'Draw' : outcome.winnerId === playerId ? 'Victory' : 'Defeat'} onClose={() => setResultDismissed(true)}>
-      {ratingResult && <p>Ranked Elo {Math.round(ratingResult.after)} ({ratingResult.after >= ratingResult.before ? '+' : ''}{Math.round(ratingResult.after) - Math.round(ratingResult.before)}) · Position {ratingResult.position}</p>}
-      <p>{projection.clock.turnMs && outcome.reason === 'timeout' ? 'Two consecutive turns passed without a move.' : outcomeReasons[outcome.reason]}</p>
+    {hasResultDialog && outcome ? <TrainingDialog title={observer ? observer.turnLabel : outcome.winnerId === null ? t('competitive.result.draw') : outcome.winnerId === playerId ? t('competitive.result.victory') : t('competitive.result.defeat')} onClose={() => setResultDismissed(true)}>
+      {ratingResult && <p>{t('competitive.result.elo', { after: Math.round(ratingResult.after), delta: `${ratingResult.after >= ratingResult.before ? '+' : ''}${Math.round(ratingResult.after) - Math.round(ratingResult.before)}`, position: ratingResult.position })}</p>}
+      <p>{projection.clock.turnMs && outcome.reason === 'timeout' ? t('competitive.outcome.timeoutTurns') : t(outcomeReasons[outcome.reason])}</p>
       <div className="wd-dialog-actions">
         <Link className="wd-button wd-button-primary" to={lobbyPath}>{lobbyLabel}</Link>
-        {!observer && <Link className="wd-button" to={`/replay/${projection.matchId}`}>View full replay</Link>}
+        {!observer && <Link className="wd-button" to={`/replay/${projection.matchId}`}>{t('competitive.result.replay')}</Link>}
       </div>
     </TrainingDialog> : null}
 
-    {hasPendingDialog && pending ? <section className="wd-live-choice" aria-label="Resolve the card effect">
-      <p>{pending.prompt}</p>
+    {hasPendingDialog && pending ? <section className="wd-live-choice" aria-label={t('competitive.pending.aria')}>
+      <p>{localizePendingPrompt(t, pending)}</p>
       <DuelTargetChoices view={projection} board={root} className="wd-effect-choices">{pending.choices.map((choice, index) => {
         const handDiscard = pending.type === 'chooseOpponentHandDiscard' && choice.kind === 'hand';
         return <button type="button" key={choice.key} data-choice-index={index} className="wd-effect-choice"
-          aria-label={handDiscard ? `Discard ${choice.label}` : undefined}
+          aria-label={handDiscard ? t('competitive.pending.discardChoiceAria', { name: localizePendingChoice(t, choice) }) : undefined}
           disabled={!canDecide} onClick={() => void play({ type: 'resolve_pending_effect', effectId: pending.id, choiceKey: choice.key })}>
           {handDiscard && <span className="wd-discard-option-art" aria-hidden="true">
             {choice.image ? <CardFaceByImage src={choice.image} alt="" />
               : <img src="/images/spells/back-360.webp" alt="" />}
           </span>}
-          {choice.label}
+          {localizePendingChoice(t, choice)}
         </button>;
       })}</DuelTargetChoices>
-      {pending.optional ? <button type="button" className="wd-button" disabled={!canDecide} onClick={() => void play({ type: 'resolve_pending_effect', effectId: pending.id, skip: true })}>Skip effect</button> : null}
+      {pending.optional ? <button type="button" className="wd-button" disabled={!canDecide} onClick={() => void play({ type: 'resolve_pending_effect', effectId: pending.id, skip: true })}>{t('competitive.pending.skip')}</button> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {observer ? null : retryable ? <button type="button" className="wd-button wd-button-primary" disabled={sending} onClick={() => void send?.()}>Retry last move</button> : null}
+      {observer ? null : retryable ? <button type="button" className="wd-button wd-button-primary" disabled={sending} onClick={() => void send?.()}>{t('competitive.aria.retry')}</button> : null}
     </section> : null}
 
-    {!hasPendingDialog && !hasResultDialog && dialog === 'resign' && !outcome && !suspended ? <TrainingDialog title="Concede match" onClose={() => setDialog(null)}>
-      <p>{projection.mode === 'wager' ? 'Conceding loses the wager and one staked card.' : 'Conceding records a loss for this duel.'}</p>
+    {!hasPendingDialog && !hasResultDialog && dialog === 'resign' && !outcome && !suspended ? <TrainingDialog title={t('competitive.resign.title')} onClose={() => setDialog(null)}>
+      <p>{projection.mode === 'wager' ? t('competitive.resign.wager') : t('competitive.resign.normal')}</p>
       <div className="wd-dialog-actions"><button type="button" className="wd-button wd-button-primary" disabled={sending || retryable}
-        onClick={() => { setDialog(null); void play({ type: 'resign' }); }}>Confirm concession</button></div>
+        onClick={() => { setDialog(null); void play({ type: 'resign' }); }}>{t('competitive.resign.confirm')}</button></div>
     </TrainingDialog> : null}
 
-    {!hasPendingDialog && !hasResultDialog && dialog === 'discard' ? <TrainingDialog title="Discard pile" onClose={() => setDialog(null)}>
-      <p>{projection.discardPile.length ? 'Cards can be shuffled back into the deck when the market refills.' : 'No discarded cards yet.'}</p>
+    {!hasPendingDialog && !hasResultDialog && dialog === 'discard' ? <TrainingDialog title={t('competitive.discard.title')} onClose={() => setDialog(null)}>
+      <p>{projection.discardPile.length ? t('competitive.discard.hasCards') : t('competitive.discard.empty')}</p>
       <div className="wd-discard-grid">{[...projection.discardPile].reverse().map(card => <button type="button" key={card.instanceId} className="wd-discard-card"
-        aria-label={`Inspect discarded ${card.name}`} onClick={() => { setDialog(null); setInspection(card); }}><PlayCardFace card={card} /><span>{card.name}</span></button>)}</div>
+        aria-label={t('competitive.discard.inspectAria', { name: localizeCardName(t, card.id, card.name) })} onClick={() => { setDialog(null); setInspection(card); }}><PlayCardFace card={card} /><span>{localizeCardName(t, card.id, card.name)}</span></button>)}</div>
     </TrainingDialog> : null}
 
-    {!hasPendingDialog && !hasResultDialog && dialog === 'history' ? <TrainingDialog title="Game history" onClose={() => setDialog(null)}>
+    {!hasPendingDialog && !hasResultDialog && dialog === 'history' ? <TrainingDialog title={t('table.gameHistory')} onClose={() => setDialog(null)}>
       {observer ? observer.history : <DuelEffectHistory events={projection.events} viewer={seat} />}
     </TrainingDialog> : null}
-    {dialog === 'rules' && <TrainingDialog title="Duel rules" onClose={() => setDialog(null)}>
-      <p>Reduce the other team’s Power to zero. Drawing adds a card to your hand. Play it on a creature to use it. On-play abilities happen immediately. Cycle damage resolves in your Knowledge Phase.</p>
-      <p>Defense absorbs damage before it reaches Power. Open Game history to see which card attacked, what blocked it and how much Power changed.</p>
-      <p>You normally have two actions in the Action Phase.</p>
-      <p>{projection.clock.turnMs ? `Each turn has ${projection.clock.turnMs / 1000} seconds. When time runs out the turn passes. Two consecutive missed turns lose the duel.${projection.clock.reconnectUsed ? ' In Hardcore each player has one extra minute to reconnect and play before an inactivity loss.' : ''}` : 'This duel started with a ten-minute decision clock per player.'}</p>
-      <Link className="wd-button" to="/how-to-play" target="_blank" rel="noopener">Full rules</Link>
+    {dialog === 'rules' && <TrainingDialog title={t('competitive.rules.title')} onClose={() => setDialog(null)}>
+      <p>{t('competitive.rules.intro')}</p>
+      <p>{t('competitive.rules.defense')}</p>
+      <p>{t('competitive.rules.actions')}</p>
+      <p>{projection.clock.turnMs ? t('competitive.rules.timed', { seconds: projection.clock.turnMs / 1000 }) + (projection.clock.reconnectUsed ? t('competitive.rules.hardcore') : '') : t('competitive.rules.untimed')}</p>
+      <Link className="wd-button" to="/how-to-play" target="_blank" rel="noopener">{t('competitive.rules.fullRules')}</Link>
     </TrainingDialog>}
-    <CardDetailOverlay card={inspection} open={Boolean(inspection) && !hasResultDialog} onClose={closeInspection} contextLabel="Card details" />
+    <CardDetailOverlay card={inspection} open={Boolean(inspection) && !hasResultDialog} onClose={closeInspection} contextLabel={t('competitive.cardDetails')} />
   </DuelArena>;
 }

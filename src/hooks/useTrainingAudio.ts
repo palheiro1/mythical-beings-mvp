@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AUDIO_PREFERENCES_KEY, readAudioPreferences, TrainingAudio, type AudioPreferences, type TrainingSound } from '../audio/trainingAudio.js';
+import { useTranslation } from 'react-i18next';
+import { AUDIO_PREFERENCES_KEY, readAudioPreferences, TrainingAudio, type AudioErrorCode, type AudioPreferences, type TrainingSound } from '../audio/trainingAudio.js';
 
 export function useTrainingAudio(paused: boolean) {
+  const { t } = useTranslation();
   const [preferences, setPreferences] = useState(readAudioPreferences);
   const preferencesRef = useRef(preferences);
   const engine = useRef<TrainingAudio | null>(null);
-  const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState<AudioErrorCode | null>(null);
   useEffect(() => {
-    const audio = new TrainingAudio(setError); engine.current = audio;
+    const audio = new TrainingAudio(setErrorCode); engine.current = audio;
     audio.configure(preferencesRef.current);
     return () => { audio.dispose(); engine.current = null; };
   }, []);
@@ -21,7 +23,7 @@ export function useTrainingAudio(paused: boolean) {
   }, []);
   const update = useCallback((patch: Partial<AudioPreferences>) => {
     const next = { ...preferencesRef.current, ...patch };
-    preferencesRef.current = next; setPreferences(next); setError('');
+    preferencesRef.current = next; setPreferences(next); setErrorCode(null);
     try { localStorage.setItem(AUDIO_PREFERENCES_KEY, JSON.stringify(next)); } catch { /* Preferences are optional. */ }
     engine.current?.configure(next);
     if (next.enabled) void engine.current?.unlock();
@@ -30,5 +32,7 @@ export function useTrainingAudio(paused: boolean) {
     play: (sound: TrainingSound) => engine.current?.play(sound),
     stopEffects: () => engine.current?.stopEffects(),
   }), []);
-  return { preferences, update, error, unlock, presentation };
+  // The code is translated here, at the React boundary, so a language switch while an
+  // error is visible re-renders the message in the new language.
+  return { preferences, update, error: errorCode ? t(`audio.${errorCode}`) : '', unlock, presentation };
 }

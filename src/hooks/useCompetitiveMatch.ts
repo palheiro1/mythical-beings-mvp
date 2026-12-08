@@ -6,12 +6,12 @@ import {
   type CompetitiveCommandEnvelope,
   type CompetitiveProjection,
 } from '@mythicalb/wisdom-duel-engine';
-import { competitive, competitiveError, type WisdomMatchResponse } from '../services/competitiveService.js';
+import { competitive, competitiveErrorCode, type CompetitiveErrorCode, type WisdomMatchResponse } from '../services/competitiveService.js';
 import { playHubSupabase } from '../services/mythicalClient.js';
 
 export function useCompetitiveMatch(matchId: string, playerId: string) {
   const [data, setData] = useState<WisdomMatchResponse | null>(null),
-    [error, setError] = useState(''),
+    [error, setError] = useState<CompetitiveErrorCode | ''>(''),
     [sending, setSending] = useState(false),
     [retryable, setRetryable] = useState(false);
   const current = useRef<WisdomMatchResponse | null>(null),
@@ -43,7 +43,7 @@ export function useCompetitiveMatch(matchId: string, playerId: string) {
       accept(next);
       if (!pending.current) setError('');
     } catch (cause) {
-      if (alive.current && generation === epoch.current) setError(competitiveError(cause));
+      if (alive.current && generation === epoch.current) setError(competitiveErrorCode(cause));
     }
   }, [matchId, accept]);
   useEffect(() => {
@@ -115,7 +115,7 @@ export function useCompetitiveMatch(matchId: string, playerId: string) {
         }
         if (live) await refresh();
       } catch (cause) {
-        if (live) setError(competitiveError(cause));
+        if (live) setError(competitiveErrorCode(cause));
       } finally { pendingRead = false; }
     };
     void update();
@@ -177,7 +177,7 @@ export function useCompetitiveMatch(matchId: string, playerId: string) {
         if (alive.current) {
           setRetryable(false);
           if (response.status === 'version_conflict')
-            setError(competitiveError({ code: 'version_conflict' }));
+            setError('version_conflict');
         }
         await refresh();
         return response.status;
@@ -195,7 +195,7 @@ export function useCompetitiveMatch(matchId: string, playerId: string) {
         }
         if (alive.current) {
           setRetryable(uncertain);
-          setError(competitiveError(cause));
+          setError(competitiveErrorCode(cause));
         }
       } finally {
         if (generation === epoch.current) {

@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowDownUp, Medal, Trophy } from 'lucide-react';
 import { PLAYHUB_SEASON_ID, supabase } from '../utils/supabase.js';
 import { ArenaButton, EmptyState, PageShell, Panel, Skeleton, StatusBadge } from '../components/ui/index.js';
@@ -14,6 +15,7 @@ interface LeaderboardEntry {
 }
 
 const Leaderboard: React.FC = () => {
+  const { t } = useTranslation();
   const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,8 @@ const Leaderboard: React.FC = () => {
           const profile = Array.isArray(entry.profiles) ? entry.profiles[0] : entry.profiles;
           return {
             id: entry.player_id,
-            username: profile?.display_name ?? `User (${entry.player_id.substring(0, 6)})`,
+            // Fallback name resolves at render (keeps `t` out of the fetch effect).
+            username: profile?.display_name ?? null,
             avatar_url: profile?.avatar_url ?? null,
             points: entry.points ?? 0,
             wins: entry.wins ?? 0,
@@ -55,7 +58,8 @@ const Leaderboard: React.FC = () => {
 
       } catch (err) {
         console.error('[Leaderboard] Error fetching data:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load leaderboard data.');
+        // Non-Error failures surface the stable fallback key, translated at render.
+        setError(err instanceof Error ? err.message : 'leaderboard.loadErrorFallback');
       } finally {
         setLoading(false);
       }
@@ -74,9 +78,9 @@ const Leaderboard: React.FC = () => {
 
   const topThree = sortedData.slice(0, 3);
   const formatNumber = (value: number) => new Intl.NumberFormat().format(value);
-  const sortButton = (key: typeof sortKey, label: string) => (
+  const sortButton = (key: typeof sortKey, label: 'leaderboard.sortPoints' | 'leaderboard.sortWins' | 'leaderboard.sortGames' | 'leaderboard.sortBestScore') => (
     <button type="button" onClick={() => setSortKey(key)} className="inline-flex items-center justify-center gap-1 text-xs font-bold uppercase tracking-normal text-slate-300 hover:text-white">
-      {label}
+      {t(label)}
       <ArrowDownUp className={`h-3.5 w-3.5 ${sortKey === key ? 'text-amber-200' : 'text-slate-500'}`} aria-hidden />
     </button>
   );
@@ -86,10 +90,10 @@ const Leaderboard: React.FC = () => {
       <Panel className="arena-banner-center p-6 text-center sm:p-8" glow>
         <StatusBadge tone="amber" className="mb-4">
           <Trophy className="h-3.5 w-3.5" aria-hidden />
-          Season Ranking
+          {t('leaderboard.badge')}
         </StatusBadge>
-        <h1 className="font-display text-5xl font-black uppercase text-slate-50">Leaderboard</h1>
-        <p className="mt-3 text-slate-300">Compete against the best. Climb the ranks and earn glory.</p>
+        <h1 className="font-display text-5xl font-black uppercase text-slate-50">{t('leaderboard.title')}</h1>
+        <p className="mt-3 text-slate-300">{t('leaderboard.intro')}</p>
       </Panel>
 
       {loading && (
@@ -105,14 +109,14 @@ const Leaderboard: React.FC = () => {
 
       {error && !loading && (
         <Panel className="p-6 text-center">
-          <StatusBadge tone="red">Could not load leaderboard</StatusBadge>
-          <p className="mt-3 text-slate-300">{error}</p>
-          <ArenaButton type="button" className="mt-5" variant="secondary" onClick={() => window.location.reload()}>Retry</ArenaButton>
+          <StatusBadge tone="red">{t('leaderboard.loadErrorBadge')}</StatusBadge>
+          <p className="mt-3 text-slate-300">{error === 'leaderboard.loadErrorFallback' ? t(error) : error}</p>
+          <ArenaButton type="button" className="mt-5" variant="secondary" onClick={() => window.location.reload()}>{t('leaderboard.retry')}</ArenaButton>
         </Panel>
       )}
 
       {!loading && !error && sortedData.length === 0 && (
-        <EmptyState title="No players found on the leaderboard yet." description="Play a PvP match to start building the ranking." />
+        <EmptyState title={t('leaderboard.emptyTitle')} description={t('leaderboard.emptyDesc')} />
       )}
 
       {!loading && !error && sortedData.length > 0 && (
@@ -128,12 +132,12 @@ const Leaderboard: React.FC = () => {
                   height={64}
                   className="mx-auto mt-4 h-16 w-16 rounded-full border border-white/15 object-cover"
                   src={entry.avatar_url || `/api/placeholder-avatar?text=${entry.username?.charAt(0).toUpperCase() || '?'}`}
-                  alt={entry.username || 'User Avatar'}
+                  alt={entry.username || t('leaderboard.userAvatarAlt')}
                 />
-                <p className="mt-3 text-sm uppercase tracking-normal text-slate-500">Rank {index + 1}</p>
-                <h2 className="mt-1 text-xl font-bold text-slate-100">{entry.username || `User (${entry.id.substring(0, 6)})`}</h2>
+                <p className="mt-3 text-sm uppercase tracking-normal text-slate-500">{t('leaderboard.rankOf', { rank: index + 1 })}</p>
+                <h2 className="mt-1 text-xl font-bold text-slate-100">{entry.username || t('leaderboard.fallbackUser', { id: entry.id.substring(0, 6) })}</h2>
                 <p className="mt-2 text-3xl font-black text-amber-200">{formatNumber(entry.points)}</p>
-                <p className="text-xs uppercase tracking-normal text-slate-500">Points</p>
+                <p className="text-xs uppercase tracking-normal text-slate-500">{t('leaderboard.points')}</p>
               </Panel>
             ))}
           </div>
@@ -143,12 +147,12 @@ const Leaderboard: React.FC = () => {
               <table className="min-w-full divide-y divide-white/10">
                 <thead className="bg-white/[0.04]">
                   <tr>
-                    <th scope="col" className="w-16 px-4 py-4 text-left text-xs font-bold uppercase tracking-normal text-slate-400">Rank</th>
-                    <th scope="col" className="px-6 py-4 text-left text-xs font-bold uppercase tracking-normal text-slate-400">Player</th>
-                    <th scope="col" className="px-6 py-4 text-center">{sortButton('points', 'Points')}</th>
-                    <th scope="col" className="px-6 py-4 text-center">{sortButton('wins', 'Wins')}</th>
-                    <th scope="col" className="px-6 py-4 text-center">{sortButton('games_played', 'Games Played')}</th>
-                    <th scope="col" className="px-6 py-4 text-center">{sortButton('best_score', 'Best Score')}</th>
+                    <th scope="col" className="w-16 px-4 py-4 text-left text-xs font-bold uppercase tracking-normal text-slate-400">{t('leaderboard.colRank')}</th>
+                    <th scope="col" className="px-6 py-4 text-left text-xs font-bold uppercase tracking-normal text-slate-400">{t('leaderboard.colPlayer')}</th>
+                    <th scope="col" className="px-6 py-4 text-center">{sortButton('points', 'leaderboard.sortPoints')}</th>
+                    <th scope="col" className="px-6 py-4 text-center">{sortButton('wins', 'leaderboard.sortWins')}</th>
+                    <th scope="col" className="px-6 py-4 text-center">{sortButton('games_played', 'leaderboard.sortGames')}</th>
+                    <th scope="col" className="px-6 py-4 text-center">{sortButton('best_score', 'leaderboard.sortBestScore')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
@@ -162,10 +166,10 @@ const Leaderboard: React.FC = () => {
                             height={40}
                             className="h-10 w-10 rounded-full border border-white/15 object-cover"
                             src={entry.avatar_url || `/api/placeholder-avatar?text=${entry.username?.charAt(0).toUpperCase() || '?'}`}
-                            alt={entry.username || 'User Avatar'}
+                            alt={entry.username || t('leaderboard.userAvatarAlt')}
                           />
                           <div className="ml-4">
-                            <div className="text-sm font-bold text-slate-100">{entry.username || `User (${entry.id.substring(0, 6)})`}</div>
+                            <div className="text-sm font-bold text-slate-100">{entry.username || t('leaderboard.fallbackUser', { id: entry.id.substring(0, 6) })}</div>
                           </div>
                         </div>
                       </td>

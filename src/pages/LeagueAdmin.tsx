@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ArenaButton, PageShell, Panel } from '../components/ui/index.js';
 import {
   competitive,
-  competitiveError,
+  competitiveErrorCode,
+  competitiveErrorKey,
   formatGem,
   localDate,
   parseGem,
+  type CompetitiveErrorCode,
 } from '../services/competitiveService.js';
 
 type Season = {
@@ -55,11 +58,29 @@ type Metrics = {
 };
 type Metadata = { chainId: number; tokenDecimals: number; gemAddress: string };
 
+/** Incident controls shown as toggle buttons; the label part is a stable key. */
+const CONTROLS = [
+  ['leagueEntries', 'league_entries', 'admin.controls.leagueEntries'],
+  ['wagerEntries', 'wager_entries', 'admin.controls.wagerEntries'],
+  ['hardcoreEntries', 'hardcore_entries', 'admin.controls.hardcoreEntries'],
+  ['casualEntries', 'casual_entries', 'admin.controls.casualEntries'],
+  ['commandsEnabled', 'commands_enabled', 'admin.controls.commandsEnabled'],
+] as const;
+
+/** Season-form fields; the label part is a stable key. */
+const SEASON_FIELDS = [
+  ['admin.formName', 'text'],
+  ['admin.formStart', 'datetime-local'],
+  ['admin.formBudget', 'text'],
+  ['admin.formPool', 'text'],
+] as const;
+
 export default function LeagueAdmin() {
+  const { t } = useTranslation();
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [data, setData] = useState<Dashboard | null>(null),
     [meta, setMeta] = useState<Metadata | null>(null),
-    [error, setError] = useState(''),
+    [error, setError] = useState<CompetitiveErrorCode | ''>(''),
     [busy, setBusy] = useState(false);
   const [name, setName] = useState(''),
     [start, setStart] = useState(''),
@@ -84,7 +105,7 @@ export default function LeagueAdmin() {
         if (live) setData(d);
       })
       .catch((e) => {
-        if (live) setError(competitiveError(e));
+        if (live) setError(competitiveErrorCode(e));
       });
     void competitive
       .invoke<Metadata>('league-admin', { action: 'admin_economy_metadata' })
@@ -115,7 +136,7 @@ export default function LeagueAdmin() {
       await refresh();
       return result;
     } catch (e) {
-      setError(competitiveError(e));
+      setError(competitiveErrorCode(e));
     } finally {
       setBusy(false);
     }
@@ -133,26 +154,28 @@ export default function LeagueAdmin() {
         chainId: meta.chainId,
       });
     } catch (e) {
-      setError(competitiveError(e));
+      setError(competitiveErrorCode(e));
     }
   };
+  const fieldValues = [name, start, budget, pool];
+  const fieldSetters = [setName, setStart, setBudget, setPool];
   return (
     <PageShell contentClassName="space-y-6">
       <Link to="/competition" className="text-cyan-200">
-        ← Modos de jogo
+        {t('admin.back')}
       </Link>
-      <h1 className="text-4xl font-bold">Administração da liga</h1>
+      <h1 className="text-4xl font-bold">{t('admin.title')}</h1>
       {error ? (
         <p role="alert" className="text-red-200">
-          {error}
+          {t(competitiveErrorKey(error))}
         </p>
       ) : null}
       {data ? (
         <>
           <Panel className="space-y-4 p-6">
-            <h2 className="text-2xl font-bold">Operação</h2>
+            <h2 className="text-2xl font-bold">{t('admin.operationsHeading')}</h2>
             <label className="block">
-              Motivo para alterações e decisões
+              {t('admin.reasonLabel')}
               <textarea
                 className="mt-2 w-full rounded bg-slate-950 p-3"
                 value={reason}
@@ -161,15 +184,7 @@ export default function LeagueAdmin() {
               />
             </label>
             <div className="flex flex-wrap gap-3">
-              {(
-                [
-                  ['leagueEntries', 'league_entries', 'Entradas na liga'],
-                  ['wagerEntries', 'wager_entries', 'Novos duelos com aposta GEM'],
-                  ['hardcoreEntries', 'hardcore_entries', 'Novos duelos Hardcore'],
-                  ['casualEntries', 'casual_entries', 'Encontros casuais'],
-                  ['commandsEnabled', 'commands_enabled', 'Jogadas em curso'],
-                ] as const
-              ).map(([key, field, label]) => (
+              {CONTROLS.map(([key, field, label]) => (
                 <ArenaButton
                   key={key}
                   loading={busy}
@@ -177,35 +192,24 @@ export default function LeagueAdmin() {
                   variant="secondary"
                   onClick={() => void run('admin_controls', { [key]: !data.controls[field], reason })}
                 >
-                  {data.controls[field] ? 'Suspender' : 'Permitir'} {label}
+                  {data.controls[field] ? t('admin.suspend') : t('admin.allow')} {t(label)}
                 </ArenaButton>
               ))}
             </div>
-            <p>
-              Os levantamentos e reembolsos mantêm-se disponíveis. Retomar as jogadas permite retomar cada
-              partida suspensa após revisão.
-            </p>
+            <p>{t('admin.controlsNote')}</p>
           </Panel>
           <Panel className="space-y-4 p-6">
-            <h2 className="text-2xl font-bold">Preparar temporada</h2>
-            <p>
-              O orçamento e o início são obrigatórios. As condições ficam fixas durante 28 dias, seguidas de
-              48 horas de revisão.
-            </p>
+            <h2 className="text-2xl font-bold">{t('admin.seasonHeading')}</h2>
+            <p>{t('admin.seasonIntro')}</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              {[
-                ['Nome', name, setName, 'text'],
-                ['Início no teu fuso horário', start, setStart, 'datetime-local'],
-                ['Fundo GEM', budget, setBudget, 'text'],
-                ['Contrato do fundo', pool, setPool, 'text'],
-              ].map(([label, value, setter, type]) => (
-                <label className="block" key={label as string}>
-                  {label as string}
+              {SEASON_FIELDS.map(([label, type], index) => (
+                <label className="block" key={label}>
+                  {t(label)}
                   <input
                     className="mt-2 w-full rounded bg-slate-950 p-3"
-                    type={type as string}
-                    value={value as string}
-                    onChange={(e) => (setter as (v: string) => void)(e.target.value)}
+                    type={type}
+                    value={fieldValues[index]}
+                    onChange={(e) => fieldSetters[index](e.target.value)}
                   />
                 </label>
               ))}
@@ -215,11 +219,11 @@ export default function LeagueAdmin() {
               disabled={!meta || !name.trim() || !start || !budget || !/^0x[0-9a-f]{40}$/i.test(pool)}
               onClick={create}
             >
-              Guardar condições da temporada
+              {t('admin.saveSeason')}
             </ArenaButton>
           </Panel>
           <label className="block">
-            Temporada
+            {t('admin.seasonLabel')}
             <select
               className="ml-3 rounded bg-slate-950 p-3"
               value={selected}
@@ -229,7 +233,7 @@ export default function LeagueAdmin() {
                 setConfirm(false);
               }}
             >
-              <option value="">Selecionar</option>
+              <option value="">{t('admin.selectOption')}</option>
               {data.seasons.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} · {s.status}
@@ -241,30 +245,33 @@ export default function LeagueAdmin() {
             <Panel className="space-y-4 p-6">
               <h2 className="text-2xl font-bold">{season.name}</h2>
               <p>
-                {localDate(season.starts_at)} — {localDate(season.ends_at)} ·{' '}
-                {formatGem(season.budget_atomic, season.terms.tokenDecimals)} GEM · financiamento{' '}
-                {season.funding_status}
+                {t('admin.seasonWindow', {
+                  start: localDate(season.starts_at),
+                  end: localDate(season.ends_at),
+                  budget: formatGem(season.budget_atomic, season.terms.tokenDecimals),
+                  status: season.funding_status,
+                })}
               </p>
-              <p>Reclamações até {localDate(season.review_ends_at)}.</p>
+              <p>{t('admin.claimsUntil', { date: localDate(season.review_ends_at) })}</p>
               <div className="flex flex-wrap gap-3">
                 <ArenaButton
                   loading={busy}
                   disabled={season.status !== 'funded'}
                   onClick={() => void run('admin_activate', { seasonId: selected })}
                 >
-                  Abrir temporada financiada
+                  {t('admin.openFunded')}
                 </ArenaButton>
                 <ArenaButton
                   loading={busy}
                   disabled={season.status !== 'review' || season.distribution_frozen}
                   onClick={() => void run('admin_prepare_prizes', { seasonId: selected })}
                 >
-                  Calcular lista de prémios
+                  {t('admin.preparePrizes')}
                 </ArenaButton>
               </div>
               {season.distribution ? (
                 <>
-                  <h3 className="text-xl font-bold">Distribuição para aprovação</h3>
+                  <h3 className="text-xl font-bold">{t('admin.distributionHeading')}</h3>
                   <ul className="space-y-2">
                     {season.distribution.map((a) => (
                       <li key={a.playerId} className="break-all">
@@ -274,20 +281,20 @@ export default function LeagueAdmin() {
                   </ul>
                   <label className="flex gap-3">
                     <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
-                    Conferi os beneficiários, os montantes e as reclamações resolvidas.
+                    {t('admin.confirmDistribution')}
                   </label>
                   <ArenaButton
                     loading={busy}
                     disabled={!confirm || season.distribution_frozen}
                     onClick={() => void run('admin_approve_distribution', { seasonId: selected })}
                   >
-                    {season.distribution_frozen ? 'Distribuição aprovada' : 'Aprovar distribuição definitiva'}
+                    {season.distribution_frozen ? t('admin.distributionApproved') : t('admin.approveDistribution')}
                   </ArenaButton>
                 </>
               ) : null}
               <div className="space-y-3">
                 <label>
-                  Operação da multisig
+                  {t('admin.multisigLabel')}
                   <select
                     className="ml-3 rounded bg-slate-950 p-3"
                     value={kind}
@@ -296,12 +303,12 @@ export default function LeagueAdmin() {
                       setPrepared(null);
                     }}
                   >
-                    <option value="fund">Financiamento</option>
-                    <option value="finalize">Finalização dos prémios</option>
-                    <option value="sweep">Devolução de saldos após o prazo</option>
+                    <option value="fund">{t('admin.multisigFund')}</option>
+                    <option value="finalize">{t('admin.multisigFinalize')}</option>
+                    <option value="sweep">{t('admin.multisigSweep')}</option>
                   </select>
                 </label>
-                <p>A aplicação prepara a transação. A organização confere e assina na sua multisig.</p>
+                <p>{t('admin.multisigNote')}</p>
                 <ArenaButton
                   loading={busy}
                   onClick={() =>
@@ -310,18 +317,18 @@ export default function LeagueAdmin() {
                     })
                   }
                 >
-                  Preparar transação para conferência
+                  {t('admin.prepareTransaction')}
                 </ArenaButton>
                 {prepared ? (
                   <details open>
-                    <summary>Transação preparada</summary>
+                    <summary>{t('admin.preparedSummary')}</summary>
                     <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-slate-950 p-4 text-xs">
                       {JSON.stringify(prepared, null, 2)}
                     </pre>
                   </details>
                 ) : null}
                 <label className="block">
-                  Hash da transação submetida
+                  {t('admin.txHashLabel')}
                   <input
                     className="mt-2 w-full rounded bg-slate-950 p-3"
                     value={tx}
@@ -335,11 +342,11 @@ export default function LeagueAdmin() {
                     void run('admin_verify_transaction', { seasonId: selected, kind, txHash: tx })
                   }
                 >
-                  Confirmar na rede
+                  {t('admin.verifyNetwork')}
                 </ArenaButton>
               </div>
               <label className="block">
-                Partida a invalidar
+                {t('admin.invalidateLabel')}
                 <input
                   className="mt-2 w-full rounded bg-slate-950 p-3"
                   value={matchId}
@@ -352,15 +359,15 @@ export default function LeagueAdmin() {
                 disabled={!matchId || !reasonValid || season.distribution_frozen}
                 onClick={() => void run('admin_invalidate_result', { seasonId: selected, matchId, reason })}
               >
-                Invalidar com motivo e recalcular Elo
+                {t('admin.invalidate')}
               </ArenaButton>
               <label className="block">
-                Conta a rever para elegibilidade de prémios
+                {t('admin.eligibilityLabel')}
                 <input
                   className="mt-2 w-full rounded bg-slate-950 p-3"
                   value={playerId}
                   onChange={(e) => setPlayerId(e.target.value)}
-                  placeholder="Identificador da conta"
+                  placeholder={t('admin.accountPlaceholder')}
                 />
               </label>
               <div className="flex flex-wrap gap-3">
@@ -374,14 +381,14 @@ export default function LeagueAdmin() {
                       void run('admin_sanction', { seasonId: selected, playerId, sanctioned, reason })
                     }
                   >
-                    {sanctioned ? 'Aplicar sanção com motivo' : 'Retirar sanção com motivo'}
+                    {sanctioned ? t('admin.sanction') : t('admin.unsanction')}
                   </ArenaButton>
                 ))}
               </div>
             </Panel>
           ) : null}
           <Panel className="space-y-4 p-6">
-            <h2 className="text-2xl font-bold">Reclamações abertas</h2>
+            <h2 className="text-2xl font-bold">{t('admin.disputesHeading')}</h2>
             {data.disputes.length ? (
               data.disputes.map((d) => (
                 <div className="space-y-2" key={d.id}>
@@ -394,23 +401,23 @@ export default function LeagueAdmin() {
                       void run('admin_resolve_dispute', { seasonId: d.season_id, disputeId: d.id, reason })
                     }
                   >
-                    Resolver com motivo
+                    {t('admin.resolveDispute')}
                   </ArenaButton>
                 </div>
               ))
             ) : (
-              <p>Sem reclamações pendentes.</p>
+              <p>{t('admin.noDisputes')}</p>
             )}
           </Panel>
           <Panel className="space-y-4 p-6">
-            <h2 className="text-2xl font-bold">Partidas em revisão e pagamentos pendentes</h2>
+            <h2 className="text-2xl font-bold">{t('admin.matchesHeading')}</h2>
             {data.matches.map((m) => (
               <div className="space-y-2" key={m.id}>
                 <p className="break-all">
                   {m.id} · {m.mode} · {m.status} · {m.settlementStatus}
                 </p>
                 <Link className="text-cyan-200 underline" to={`/replay/${m.id}`}>
-                  Rever eventos
+                  {t('admin.reviewEvents')}
                 </Link>
                 {m.status === 'suspended' ? (
                   <ArenaButton
@@ -419,21 +426,25 @@ export default function LeagueAdmin() {
                     disabled={!reasonValid}
                     onClick={() => void run('admin_resume', { matchId: m.id, reason })}
                   >
-                    Retomar partida revista
+                    {t('admin.resumeMatch')}
                   </ArenaButton>
                 ) : null}
               </div>
             ))}
             <p>
-              {data.jobs.length} tarefas pendentes. {data.jobs.filter((j) => j.last_error).length} tarefas com
-              erro registado.
+              {t('admin.jobsSummary', { n: data.jobs.length, errored: data.jobs.filter((j) => j.last_error).length })}
             </p>
             {data.jobs
               .filter((job) => job.state === 'review')
               .map((job) => (
                 <div key={job.id} className="space-y-2">
                   <p>
-                    Tarefa {job.id} · {job.kind} · {job.attempts} tentativas · {job.last_error}
+                    {t('admin.jobLine', {
+                      id: job.id,
+                      kind: job.kind,
+                      attempts: job.attempts,
+                      error: job.last_error ?? '',
+                    })}
                   </p>
                   <ArenaButton
                     size="sm"
@@ -441,50 +452,55 @@ export default function LeagueAdmin() {
                     loading={busy}
                     onClick={() => void run('admin_retry_job', { jobId: job.id, reason })}
                   >
-                    Repetir após revisão da falha
+                    {t('admin.retryJob')}
                   </ArenaButton>
                 </div>
               ))}
           </Panel>
           {metrics ? (
             <Panel className="space-y-3 p-6">
-              <h2 className="text-2xl font-bold">Métricas operacionais</h2>
+              <h2 className="text-2xl font-bold">{t('admin.metricsHeading')}</h2>
               <p>
-                {metrics.queueCount} na fila · espera mais antiga: {Math.round(metrics.oldestQueueSeconds)}s ·{' '}
-                {metrics.confirmationMisses24h} confirmações falhadas e {metrics.selectionMisses24h} seleções
-                incompletas nas últimas 24 horas.
+                {t('admin.queueLine', {
+                  n: metrics.queueCount,
+                  oldest: Math.round(metrics.oldestQueueSeconds),
+                  misses: metrics.confirmationMisses24h,
+                  selections: metrics.selectionMisses24h,
+                })}
               </p>
               <p>
-                Duração mediana: {Math.round(metrics.medianMatchSeconds ?? 0)}s · desistências:{' '}
-                {metrics.resignations} · derrotas por tempo: {metrics.timeouts} · conflitos de versão:{' '}
-                {metrics.versionConflicts24h}.
+                {t('admin.durationLine', {
+                  median: Math.round(metrics.medianMatchSeconds ?? 0),
+                  resignations: metrics.resignations,
+                  timeouts: metrics.timeouts,
+                  conflicts: metrics.versionConflicts24h,
+                })}
               </p>
               <p>
-                Vitórias de quem começa:{' '}
-                {metrics.firstPlayerWinRate === null
-                  ? 'sem dados'
-                  : `${Math.round(metrics.firstPlayerWinRate * 100)}%`}{' '}
-                · operação económica pendente mais antiga:{' '}
-                {Math.round(metrics.oldestPendingTransactionSeconds)}s · última passagem do reconciliador:{' '}
-                {Math.round(metrics.heartbeatAgeSeconds)}s.
+                {t('admin.winRateLine', {
+                  rate: metrics.firstPlayerWinRate === null
+                    ? t('admin.noData')
+                    : `${Math.round(metrics.firstPlayerWinRate * 100)}%`,
+                  pending: Math.round(metrics.oldestPendingTransactionSeconds),
+                  heartbeat: Math.round(metrics.heartbeatAgeSeconds),
+                })}
               </p>
               <p>
-                {metrics.reviewSignals.length} pares com padrões de desistência a rever. Estes sinais não
-                aplicam sanções automaticamente.
+                {t('admin.signalsLine', { n: metrics.reviewSignals.length })}
               </p>
               <details>
-                <summary>Desempenho por criatura e trio</summary>
+                <summary>{t('admin.performanceSummary')}</summary>
                 <ul className="space-y-2">
                   {metrics.creatures.map((c) => (
                     <li key={c.creature}>
-                      {c.creature}: {c.games} jogos · {Math.round(c.score * 100)}% de pontos
+                      {t('admin.creatureLine', { creature: c.creature, games: c.games, score: Math.round(c.score * 100) })}
                     </li>
                   ))}
                 </ul>
                 <ul className="mt-4 space-y-2">
-                  {metrics.trios.map((t) => (
-                    <li key={t.trio.join(',')}>
-                      {t.trio.join(' / ')}: {t.games} jogos · {Math.round(t.score * 100)}% de pontos
+                  {metrics.trios.map((trio) => (
+                    <li key={trio.trio.join(',')}>
+                      {t('admin.creatureLine', { creature: trio.trio.join(' / '), games: trio.games, score: Math.round(trio.score * 100) })}
                     </li>
                   ))}
                 </ul>
@@ -492,7 +508,7 @@ export default function LeagueAdmin() {
             </Panel>
           ) : null}
           <details>
-            <summary className="cursor-pointer text-cyan-200">Histórico de decisões</summary>
+            <summary className="cursor-pointer text-cyan-200">{t('admin.auditSummary')}</summary>
             <ul className="mt-3 space-y-2 text-sm">
               {data.audit.map((a) => (
                 <li key={a.id}>
@@ -503,13 +519,13 @@ export default function LeagueAdmin() {
           </details>
           <ArenaButton
             variant="ghost"
-            onClick={() => void refresh().catch((e) => setError(competitiveError(e)))}
+            onClick={() => void refresh().catch((e) => setError(competitiveErrorCode(e)))}
           >
-            Atualizar painel
+            {t('admin.refresh')}
           </ArenaButton>
         </>
       ) : (
-        <p>A verificar o acesso à administração…</p>
+        <p>{t('admin.verifyingAccess')}</p>
       )}
     </PageShell>
   );

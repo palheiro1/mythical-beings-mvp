@@ -43,7 +43,7 @@ describe('Hurricane (aquatic3) Effect', () => {
       payload: { playerId: 'player2', knowledgeId: p2Card.id, instanceId: p2Card.instanceId!, creatureId: p2CreatureId },
     });
     expect(validation.isValid).toBe(false);
-    expect(validation.reason).toContain('Hurricane');
+    expect(validation.reason?.id).toBe('engine.error.slot_blocked_by_hurricane');
   });
 
   it('should remove the block when Hurricane leaves play (final rotation)', () => {

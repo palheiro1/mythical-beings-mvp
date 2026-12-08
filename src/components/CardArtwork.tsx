@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from './ui/cn.js';
 import { getCardArtworkSrc, getResponsiveCardSrcSet } from '../utils/cardAssets.js';
 
@@ -20,6 +21,7 @@ const CardArtwork: React.FC<CardArtworkProps> = ({
   sizes = '(max-width: 639px) 46vw, (max-width: 1279px) 180px, 360px',
 }) => {
   const [failed, setFailed] = useState(false);
+  const { t } = useTranslation();
 
   useEffect(() => setFailed(false), [src]);
 
@@ -28,12 +30,12 @@ const CardArtwork: React.FC<CardArtworkProps> = ({
       <span
         className={cn('grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(34,211,238,0.2),transparent_34%),linear-gradient(145deg,#10172c,#050811_55%,#211136)] p-4 text-center', className)}
         role="img"
-        aria-label={`${alt}. Artwork unavailable.`}
+        aria-label={t('table.artworkUnavailableAria', { alt })}
       >
         <span>
           <img src="/logos/logo-header-dark.webp" alt="" width="520" height="388" className="mx-auto mb-3 h-12 w-12 object-contain opacity-65" aria-hidden />
           <span className="block font-display text-lg font-bold text-slate-100">{alt}</span>
-          <span className="mt-1 block text-[10px] font-bold uppercase tracking-normal text-cyan-200">Artwork unavailable</span>
+          <span className="mt-1 block text-[10px] font-bold uppercase tracking-normal text-cyan-200">{t('table.artworkUnavailable')}</span>
         </span>
       </span>
     );

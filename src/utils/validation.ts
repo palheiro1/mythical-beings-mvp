@@ -1,9 +1,22 @@
 import { User } from '@supabase/supabase-js';
 
+/** Stable validation codes. Translate at the form boundary with `t(validationErrorKey(code))`. */
+export type ValidationErrorCode =
+  | 'gameIdRequired'
+  | 'gameIdInvalidFormat'
+  | 'duplicateCards'
+  | 'tooManyCards'
+  | 'invalidCardSelection'
+  | 'notAuthenticated'
+  | 'invalidUserId'
+  | 'invalidUserData';
+
+export const validationErrorKey = (code: ValidationErrorCode): string => `validation.${code}`;
+
 // Type definitions for validation results
 export interface ValidationResult {
   isValid: boolean;
-  error?: string | null;
+  error?: ValidationErrorCode | null;
 }
 
 // UUID validation regex
@@ -20,14 +33,14 @@ export function validateGameId(gameId: string): ValidationResult {
   if (!gameId || typeof gameId !== 'string') {
     return {
       isValid: false,
-      error: 'Game ID is required'
+      error: 'gameIdRequired'
     };
   }
 
   if (!UUID_REGEX.test(gameId)) {
     return {
       isValid: false,
-      error: 'Invalid game ID format'
+      error: 'gameIdInvalidFormat'
     };
   }
 
@@ -50,7 +63,7 @@ export function validateCardSelection(
   if (uniqueCards.length !== selectedCards.length) {
     return {
       isValid: false,
-      error: 'Duplicate cards in selection'
+      error: 'duplicateCards'
     };
   }
 
@@ -58,7 +71,7 @@ export function validateCardSelection(
   if (selectedCards.length > maxCards) {
     return {
       isValid: false,
-      error: 'Too many cards selected'
+      error: 'tooManyCards'
     };
   }
 
@@ -67,7 +80,7 @@ export function validateCardSelection(
   if (invalidCards.length > 0) {
     return {
       isValid: false,
-      error: 'Invalid card selection'
+      error: 'invalidCardSelection'
     };
   }
 
@@ -84,7 +97,7 @@ export function validateAuthState(user: User | null): ValidationResult {
   if (!user) {
     return {
       isValid: false,
-      error: 'User not authenticated'
+      error: 'notAuthenticated'
     };
   }
 
@@ -92,14 +105,14 @@ export function validateAuthState(user: User | null): ValidationResult {
   if (!isValidUUID((user as any).id)) {
     return {
       isValid: false,
-      error: 'Invalid user ID'
+      error: 'invalidUserId'
     };
   }
 
   if (!user.email) {
     return {
       isValid: false,
-      error: 'Invalid user data'
+      error: 'invalidUserData'
     };
   }
 

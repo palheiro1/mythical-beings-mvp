@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { projectMatch, advanceMatch, COMMAND_PROTOCOL_V2 } from '@mythicalb/wisdom-duel-engine';
 import { duelMotion, describeMotion } from '../src/utils/trainingMotion.js';
+import { i18n } from '../src/i18n/i18n.js';
+
+const t = i18n.t.bind(i18n);
 import { effectScenario, resolveScenario } from './browser/duelEffectScenarios.js';
 
 const now = '2026-01-01T12:00:00Z';
@@ -13,8 +16,10 @@ describe('effects as received by a duel participant', () => {
     const end = resolveScenario('Earthquake', setup, now);
     for (const viewer of ['north', 'south']) {
       const steps = duelMotion(projectMatch(setup, viewer, now), projectMatch(end, viewer, now), true);
-      const message = steps.map(step => describeMotion(step, viewer)).join(' ');
-      expect(message).toContain('Earthquake · Final rotation · 0 damage because the Creature has 0 Wisdom');
+      const message = steps.map(step => describeMotion(step, viewer, t)).join(' ');
+      // The structured reason renders the effect explanation; the compat text's
+      // "Final rotation · " phase prefix is not part of the message ID's text.
+      expect(message).toContain('Earthquake · 0 damage because the Creature has 0 Wisdom');
       expect(message).not.toContain('Fully blocked');
     }
     expect(end.state.players[1].power).toBe(20);
@@ -36,7 +41,7 @@ describe('effects as received by a duel participant', () => {
         after: 18,
         defense: [{ label: 'Galapago', amount: 2 }],
       });
-      expect(describeMotion(cues[0], viewer)).toContain('20 → 18');
+      expect(describeMotion(cues[0], viewer, t)).toContain('20 → 18');
       expect(duelMotion(after, projectMatch(end, viewer, now), true)).toEqual([]);
     }
     expect(end.state.players[1].power).toBe(18);

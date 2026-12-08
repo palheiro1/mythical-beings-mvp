@@ -27,7 +27,7 @@ describe('Validation Utilities', () => {
       const result = validateGameId(invalidUUID);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Invalid game ID format');
+      expect(result.error).toBe('gameIdInvalidFormat');
     });
 
     it('should reject null or undefined', () => {
@@ -38,7 +38,7 @@ describe('Validation Utilities', () => {
     it('should reject empty string', () => {
       const result = validateGameId('');
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Game ID is required');
+      expect(result.error).toBe('gameIdRequired');
     });
   });
 
@@ -58,7 +58,7 @@ describe('Validation Utilities', () => {
       const result = validateCardSelection(selection, availableCards, 3);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Too many cards selected');
+      expect(result.error).toBe('tooManyCards');
     });
 
     it('should reject selection with unavailable cards', () => {
@@ -67,7 +67,7 @@ describe('Validation Utilities', () => {
       const result = validateCardSelection(selection, availableCards, 3);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Invalid card selection');
+      expect(result.error).toBe('invalidCardSelection');
     });
 
     it('should handle empty selection', () => {
@@ -84,7 +84,7 @@ describe('Validation Utilities', () => {
       const result = validateCardSelection(selection, availableCards, 3);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Duplicate cards in selection');
+      expect(result.error).toBe('duplicateCards');
     });
   });
 
@@ -104,7 +104,7 @@ describe('Validation Utilities', () => {
       const result = validateAuthState(null);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('User not authenticated');
+      expect(result.error).toBe('notAuthenticated');
     });
 
     it('should reject user without valid ID', () => {
@@ -115,7 +115,7 @@ describe('Validation Utilities', () => {
       const result = validateAuthState(user);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Invalid user ID');
+      expect(result.error).toBe('invalidUserId');
     });
 
     it('should reject user without email', () => {
@@ -125,7 +125,7 @@ describe('Validation Utilities', () => {
       const result = validateAuthState(user);
       
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe('Invalid user data');
+      expect(result.error).toBe('invalidUserData');
     });
   });
 
@@ -317,5 +317,34 @@ describe('Validation Utilities', () => {
       expect(mockFn).toHaveBeenCalledTimes(1);
       expect(mockFn).toHaveBeenCalledWith('arg2');
     });
+  });
+});
+
+// Catalog contract: every validation code resolves to a translated message in all locales.
+describe('validation code catalog contract', () => {
+  it('maps every validation code to a translated catalog message', async () => {
+    const { i18n } = await import('../../src/i18n/i18n.js');
+    const { LOCALES } = await import('../../src/i18n/locales/index.js');
+    const { validationErrorKey } = await import('../../src/utils/validation.js');
+    const t = i18n.t.bind(i18n);
+    for (const locale of LOCALES) {
+      await i18n.changeLanguage(locale.code);
+      const codes = [
+        'gameIdRequired',
+        'gameIdInvalidFormat',
+        'duplicateCards',
+        'tooManyCards',
+        'invalidCardSelection',
+        'notAuthenticated',
+        'invalidUserId',
+        'invalidUserData',
+      ] as const;
+      for (const code of codes) {
+        const message = t(validationErrorKey(code));
+        expect(message, `${locale.code}: ${code}`).toBeTruthy();
+        expect(message, `${locale.code}: ${code}`).not.toBe(validationErrorKey(code));
+      }
+    }
+    await i18n.changeLanguage('en');
   });
 });

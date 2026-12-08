@@ -2,6 +2,7 @@ import { createWisdomDuelClient } from '@mythicalb/sdk/wisdom-duel';
 import { FunctionRegion, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@mythicalb/sdk';
 import type { WisdomWalletConfig } from '@mythicalb/sdk/wisdom-duel-wallet';
+import { i18n } from '../i18n/i18n.js';
 import { mythical } from './mythicalClient.js';
 import {
   CARDS_CONTRACT,
@@ -68,7 +69,7 @@ export function competitiveWalletConfig(requireEscrow = true, cardOnly = false):
   const escrow = String((cardOnly ? import.meta.env.VITE_WISDOM_DUEL_HARDCORE_ESCROW_ADDRESS : import.meta.env.VITE_WISDOM_DUEL_ESCROW_V2_ADDRESS) ?? '').trim()
     || (requireEscrow ? '' : '0x0000000000000000000000000000000000000000');
   if (!/^0x[0-9a-f]{40}$/i.test(escrow) || !POLYGON_RPC_URL)
-    throw new Error('A ligação à carteira competitiva ainda não está configurada.');
+    throw new Error('The competitive wallet connection is not configured yet.');
   return {
     cardOnly,
     provider: getPolygonProvider() as unknown as WisdomWalletConfig['provider'],
@@ -79,63 +80,138 @@ export function competitiveWalletConfig(requireEscrow = true, cardOnly = false):
     cardsAddress: CARDS_CONTRACT as `0x${string}`,
   };
 }
-export function competitiveError(error: unknown): string {
+/** Known backend/SDK failure codes plus the GEM input codes thrown by `parseGem`. */
+export const COMPETITIVE_ERROR_CODES = [
+  'admission_closed',
+  'challenge_unavailable',
+  'season_unavailable',
+  'queue_cooldown',
+  'already_active',
+  'room_unavailable',
+  'persistent_account_required',
+  'selection_immutable',
+  'selection_unavailable',
+  'rule_violation',
+  'suspended',
+  'version_conflict',
+  'five_creatures_required',
+  'insufficient_gem',
+  'verified_wallet_required',
+  'both_selections_required',
+  'finality_unavailable',
+  'admin_required',
+  'review_incomplete',
+  'transaction_submitted',
+  'wallet_changed',
+  'wrong_chain',
+  'authorization_expired',
+  'insufficient_distinct_creatures',
+  'ownership_required',
+  'ownership_unavailable',
+  'three_creatures_required',
+  'hardcore_unavailable',
+  'connection_failed',
+  'match_not_playable',
+  'distribution_locked',
+  'review_window_closed',
+  'gem_invalid_amount',
+  'gem_fraction_too_long',
+  /** Client-side: the casual-lobby join form needs a room code. */
+  'invitation_required',
+] as const;
+
+export type CompetitiveErrorCode = (typeof COMPETITIVE_ERROR_CODES)[number] | 'unexpected';
+
+const COMPETITIVE_ERROR_KEYS = {
+  admission_closed: 'errors.admissionClosed',
+  challenge_unavailable: 'errors.challengeUnavailable',
+  season_unavailable: 'errors.seasonUnavailable',
+  queue_cooldown: 'errors.queueCooldown',
+  already_active: 'errors.alreadyActive',
+  room_unavailable: 'errors.roomUnavailable',
+  persistent_account_required: 'errors.persistentAccountRequired',
+  selection_immutable: 'errors.selectionImmutable',
+  selection_unavailable: 'errors.selectionUnavailable',
+  rule_violation: 'errors.ruleViolation',
+  suspended: 'errors.suspended',
+  version_conflict: 'errors.versionConflict',
+  five_creatures_required: 'errors.fiveCreaturesRequired',
+  insufficient_gem: 'errors.insufficientGem',
+  verified_wallet_required: 'errors.verifiedWalletRequired',
+  both_selections_required: 'errors.bothSelectionsRequired',
+  finality_unavailable: 'errors.finalityUnavailable',
+  admin_required: 'errors.adminRequired',
+  review_incomplete: 'errors.reviewIncomplete',
+  transaction_submitted: 'errors.transactionSubmitted',
+  wallet_changed: 'errors.walletChanged',
+  wrong_chain: 'errors.wrongChain',
+  authorization_expired: 'errors.authorizationExpired',
+  insufficient_distinct_creatures: 'errors.insufficientDistinctCreatures',
+  ownership_required: 'errors.ownershipRequired',
+  ownership_unavailable: 'errors.ownershipUnavailable',
+  three_creatures_required: 'errors.threeCreaturesRequired',
+  hardcore_unavailable: 'errors.hardcoreUnavailable',
+  connection_failed: 'errors.connectionFailed',
+  match_not_playable: 'errors.matchNotPlayable',
+  distribution_locked: 'errors.distributionLocked',
+  review_window_closed: 'errors.reviewWindowClosed',
+  gem_invalid_amount: 'errors.gemInvalidAmount',
+  gem_fraction_too_long: 'errors.gemFractionTooLong',
+  invitation_required: 'errors.invitationRequired',
+} as const satisfies Record<Exclude<CompetitiveErrorCode, 'unexpected'>, `errors.${string}`>;
+
+export type CompetitiveErrorKey = 'errors.unexpected' | {
+  [K in keyof typeof COMPETITIVE_ERROR_KEYS]: typeof COMPETITIVE_ERROR_KEYS[K];
+}[keyof typeof COMPETITIVE_ERROR_KEYS];
+
+/**
+ * Maps a thrown backend/SDK error to a stable error code. Unknown failures become the
+ * generic `unexpected` code; the original error is kept as a console diagnostic, never
+ * surfaced to the user untranslated.
+ */
+export function competitiveErrorCode(error: unknown): CompetitiveErrorCode {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
-  const messages: Record<string, string> = {
-    admission_closed: 'The queue is temporarily closed.',
-    challenge_unavailable: 'The queue is closed for this edition.',
-    season_unavailable: 'Esta temporada ainda não está aberta ou já fechou a fila.',
-    queue_cooldown: 'Wait five minutes before joining the queue again.',
-    already_active: 'You are already in the queue or in a duel.',
-    room_unavailable: 'This invitation has expired, was cancelled, or has already been used.',
-    persistent_account_required: 'Sign in with a permanent Play Hub account.',
-    selection_immutable: 'You have already confirmed your team.',
-    selection_unavailable: 'The team selection timer has expired.',
-    rule_violation: 'That move is unavailable. Choose another action.',
-    suspended: 'The duel is under review. Both clocks are paused.',
-    version_conflict: 'The board has changed. Choose your move again.',
-    five_creatures_required:
-      'Precisas de cinco criaturas elegíveis diferentes para um duelo com aposta. Podes continuar na liga gratuita.',
-    insufficient_gem: 'O saldo GEM não chega para esta aposta.',
-    verified_wallet_required: 'Associa e verifica a carteira Polygon antes de continuar.',
-    both_selections_required: 'Waiting for both players to confirm their teams.',
-    finality_unavailable: 'A confirmação final da rede está indisponível. A operação continua pendente.',
-    admin_required: 'Esta conta não tem acesso à administração.',
-    review_incomplete: 'A revisão ainda não terminou ou há reclamações por resolver.',
-    transaction_submitted: 'A transação foi enviada. Atualiza a verificação; não voltes a enviá-la.',
-    wallet_changed: 'A conta da carteira mudou. Seleciona novamente a conta associada à partida.',
-    wrong_chain: 'Seleciona a rede Polygon na carteira.',
-    authorization_expired: 'A autorização expirou. Atualiza a operação para obter uma nova.',
-    insufficient_distinct_creatures: 'These collections need six distinct creatures between them. Try another opponent.',
-    ownership_required: 'Verify the Polygon wallet that owns your three creatures.',
-    ownership_unavailable: 'Ownership could not be verified. Try again shortly.',
-    three_creatures_required: 'Your verified wallet needs three different creatures.',
-    hardcore_unavailable: 'The card-only escrow is not available yet.',
-    connection_failed: 'Could not reach the server. Try again.',
-    match_not_playable: 'The duel is over or has not started yet.',
-    distribution_locked: 'A distribuição já foi aprovada e está fechada a alterações.',
-    review_window_closed: 'A janela de reclamações já terminou.',
-  };
-  return (
-    messages[code] ??
-    (error instanceof Error && !code
-      ? error.message
-      : 'Could not complete the request. Refresh and try again.')
-  );
+  if ((COMPETITIVE_ERROR_CODES as readonly string[]).includes(code)) return code as Exclude<CompetitiveErrorCode, 'unexpected'>;
+  if (error instanceof Error) console.warn('[competitive] Unmapped error; showing the generic message.', error);
+  return 'unexpected';
 }
-export const localDate = (value: string, locale?: string) => new Date(value).toLocaleString(locale);
+
+/** Message key for a competitive error code, resolved by the UI with its own `t`. */
+export function competitiveErrorKey(code: CompetitiveErrorCode): CompetitiveErrorKey {
+  return code === 'unexpected' ? 'errors.unexpected' : COMPETITIVE_ERROR_KEYS[code];
+}
+export const localDate = (value: string, locale = i18n.resolvedLanguage ?? 'en'): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+/**
+ * Formats an atomic GEM amount for display using the active locale's grouping and
+ * decimal separators; the fraction digits are kept verbatim (no rounding).
+ */
 export function formatGem(atomic: string, decimals = 18): string {
-  const amount = BigInt(atomic),
-    scale = 10n ** BigInt(decimals),
-    fraction = (amount % scale).toString().padStart(decimals, '0').replace(/0+$/, '');
-  return `${amount / scale}${fraction ? ',' + fraction : ''}`;
+  const numberFormat = new Intl.NumberFormat(i18n.resolvedLanguage ?? 'en');
+  const decimal = numberFormat.formatToParts(1.1).find(part => part.type === 'decimal')?.value ?? '.';
+  const amount = BigInt(atomic);
+  const scale = 10n ** BigInt(decimals);
+  const fraction = (amount % scale).toString().padStart(decimals, '0').replace(/0+$/, '');
+  const whole = numberFormat.format(amount / scale);
+  return fraction ? `${whole}${decimal}${fraction}` : whole;
+}
+
+export type GemParseErrorCode = 'gem_invalid_amount' | 'gem_fraction_too_long';
+/** GEM input validation failures carry a stable code; forms translate it at the boundary. */
+export class GemParseError extends Error {
+  readonly code: GemParseErrorCode;
+  constructor(code: GemParseErrorCode) {
+    super(code === 'gem_fraction_too_long' ? 'The amount has too many decimal places.' : 'Enter a positive GEM amount.');
+    this.name = 'GemParseError';
+    this.code = code;
+  }
 }
 export function parseGem(input: string, decimals = 18): string {
   const normalized = input.trim().replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(normalized)) throw new Error('Indica um montante GEM positivo.');
+  if (!/^\d+(\.\d+)?$/.test(normalized)) throw new GemParseError('gem_invalid_amount');
   const [whole, fraction = ''] = normalized.split('.');
-  if (fraction.length > decimals) throw new Error('O montante tem casas decimais a mais.');
+  if (fraction.length > decimals) throw new GemParseError('gem_fraction_too_long');
   const value = BigInt(whole) * 10n ** BigInt(decimals) + BigInt((fraction || '0').padEnd(decimals, '0'));
-  if (value <= 0n) throw new Error('Indica um montante GEM positivo.');
+  if (value <= 0n) throw new GemParseError('gem_invalid_amount');
   return value.toString();
 }

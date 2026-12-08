@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 
 export default function TrainingDialog({ title, children, onClose, className, showBoard = false }: { title: string; children: ReactNode; onClose?: () => void; className?: string; showBoard?: boolean }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -38,7 +40,7 @@ export default function TrainingDialog({ title, children, onClose, className, sh
   }, [showBoard]);
   return createPortal(<div className={showBoard ? 'wd-dialog-backdrop wd-target-backdrop' : 'wd-dialog-backdrop'} onMouseDown={event => { if (event.target === event.currentTarget) onClose?.(); }}>
     <div ref={ref} className={className ? `wd-dialog ${className}` : 'wd-dialog'} role="dialog" aria-modal={!showBoard} aria-labelledby={id} tabIndex={-1}>
-      <header><h2 id={id}>{title}</h2>{onClose && <button className="wd-icon-button" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>}</header>
+      <header><h2 id={id}>{title}</h2>{onClose && <button className="wd-icon-button" aria-label={t('dialog.close')} onClick={onClose}><X size={20} /></button>}</header>
       {children}
     </div>
   </div>, document.body);

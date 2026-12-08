@@ -1,4 +1,5 @@
 import type { GameState, PlayerState } from './types.js';
+import type { EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
 
 export type ViewerPlayerIndex = 0 | 1 | -1;
 
@@ -36,19 +37,34 @@ export interface DetectedPowerDamage {
   bypass?: boolean;
 }
 
+/**
+ * Log message IDs whose compat English text announced damage to `targetId`.
+ * These stop the defense scan exactly where the old prose scan ("deals … <targetId>")
+ * stopped; only the defense-bearing variants carry a `defense` param.
+ */
+const DAMAGE_TO_TARGET_IDS = new Set([
+  'engine.log.effect_damage',
+  'engine.log.effect_damage_defense',
+  'engine.log.effect_damage_defense_bypassed',
+  'engine.log.effect_damage_zero',
+  'engine.log.effect_damage_bonus',
+  'engine.log.passive_damage',
+  'engine.log.passive_damage_power',
+  'engine.log.passive_damage_knowledge_leave',
+]);
+
 export const parseRecentDefenseFromLogs = (
-  logs: readonly string[],
+  logMessages: readonly (EngineMessage | undefined)[] | undefined,
   targetId: string | null | undefined,
 ): { blocked?: number; bypass?: boolean } => {
-  if (!targetId) return {};
-  for (let index = logs.length - 1; index >= Math.max(0, logs.length - 10); index -= 1) {
-    const line = logs[index];
-    if (!line || !line.includes('deals') || !line.includes(targetId)) continue;
-    const defenseMatch = line.match(/Defense:\s*(\d+)/i);
-    const blocked = defenseMatch ? Number.parseInt(defenseMatch[1], 10) : undefined;
+  if (!targetId || !logMessages) return {};
+  for (let index = logMessages.length - 1; index >= Math.max(0, logMessages.length - 10); index -= 1) {
+    const message = logMessages[index];
+    if (!message || !DAMAGE_TO_TARGET_IDS.has(message.id) || message.params?.targetId !== targetId) continue;
+    const defense = message.params?.defense;
     return {
-      ...(blocked !== undefined && Number.isSafeInteger(blocked) ? { blocked } : {}),
-      ...(/bypass(ed)?/i.test(line) ? { bypass: true } : {}),
+      ...(typeof defense === 'number' && Number.isSafeInteger(defense) ? { blocked: defense } : {}),
+      ...(message.id === 'engine.log.effect_damage_defense_bypassed' ? { bypass: true } : {}),
     };
   }
   return {};
@@ -58,7 +74,7 @@ export const detectPowerDamage = (
   previous: PlayerPowerSnapshot | null,
   current: PlayerPowerSnapshot,
   playerIds: readonly [string | undefined, string | undefined],
-  logs: readonly string[],
+  logMessages: readonly EngineMessage[] | undefined,
 ): DetectedPowerDamage | null => {
   if (!previous) return null;
   const playerIndex = current.p0 < previous.p0
@@ -73,7 +89,7 @@ export const detectPowerDamage = (
   return {
     playerIndex,
     damage,
-    ...parseRecentDefenseFromLogs(logs, playerIds[playerIndex]),
+    ...parseRecentDefenseFromLogs(logMessages, playerIds[playerIndex]),
   };
 };
 
@@ -126,6 +142,17 @@ export const findRemovedFieldKnowledge = (
   };
 };
 
+/** Log message IDs whose compat English text read "deals <amount> damage to <targetId>". */
+const DAMAGE_DEALT_IDS = new Set([
+  'engine.log.effect_damage',
+  'engine.log.effect_damage_defense',
+  'engine.log.effect_damage_defense_bypassed',
+  'engine.log.effect_damage_bonus',
+  'engine.log.passive_damage',
+  'engine.log.passive_damage_power',
+  'engine.log.passive_damage_knowledge_leave',
+]);
+
 export interface ParsedDamageLog {
   amount: number;
   targetPlayerId: string;
@@ -137,20 +164,23 @@ export interface AttackMoveSource {
   targetPlayerIndex: 0 | 1;
 }
 
-export const parseDamageLogLine = (line: string | null | undefined): ParsedDamageLog | null => {
-  if (!line) return null;
-  const match = line.match(/deals\s+(\d+)\s+damage\s+to\s+([0-9a-f-]{36})/i);
-  if (!match || !UUID_PATTERN.test(match[2])) return null;
-  const amount = Number.parseInt(match[1], 10);
-  if (!Number.isSafeInteger(amount) || amount < 1) return null;
-  return { amount, targetPlayerId: match[2] };
+/** Reads a positive damage announcement from its structured message (UUID target only, as before). */
+export const parseDamageLogMessage = (
+  message: EngineMessage | null | undefined,
+): ParsedDamageLog | null => {
+  if (!message || !DAMAGE_DEALT_IDS.has(message.id)) return null;
+  const amount = message.params?.amount;
+  const targetId = message.params?.targetId;
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return null;
+  if (typeof targetId !== 'string' || !UUID_PATTERN.test(targetId)) return null;
+  return { amount, targetPlayerId: targetId };
 };
 
 export const findAttackMoveSource = (
-  line: string | null | undefined,
+  message: EngineMessage | null | undefined,
   players: readonly PlayerState[],
 ): AttackMoveSource | null => {
-  const damage = parseDamageLogLine(line);
+  const damage = parseDamageLogMessage(message);
   if (!damage || players.length < 2) return null;
   const targetPlayerIndex = players[0]?.id === damage.targetPlayerId
     ? 0

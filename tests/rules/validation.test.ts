@@ -52,7 +52,7 @@ describe('isValidAction', () => {
     const action: GameAction = { type: 'ROTATE_CREATURE', payload: { playerId: player1Id, creatureId: state.players[0].creatures[0].id } as RotateCreaturePayload };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toContain('maximum rotation');
+    expect(result.reason?.id).toBe('engine.error.creature_max_rotation');
   });
 
   it('returns true for valid DRAW_KNOWLEDGE', () => {
@@ -74,7 +74,7 @@ describe('isValidAction', () => {
     const action: GameAction = { type: 'DRAW_KNOWLEDGE', payload: { playerId: player1Id, knowledgeId: 'x', instanceId: 'x' } as DrawKnowledgePayload };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toBe('Card not found in market.');
+    expect(result.reason?.id).toBe('engine.error.card_not_in_market');
   });
 
   it('returns true for DRAW_KNOWLEDGE when deck is empty but market is not', () => {
@@ -101,7 +101,7 @@ describe('isValidAction', () => {
     const action: GameAction = { type: 'SUMMON_KNOWLEDGE', payload: { playerId: player1Id, knowledgeId: knowledgeCard.id, instanceId: knowledgeCard.instanceId!, creatureId: creatureId } as SummonKnowledgePayload };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toContain('Hurricane');
+    expect(result.reason?.id).toBe('engine.error.slot_blocked_by_hurricane');
   });
 
   it('ignores stale self-blockedSlots when Hurricane is not in play', () => {
@@ -130,14 +130,14 @@ describe('isValidAction', () => {
     const action = { type: 'ROTATE_CREATURE' } as any;
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toBe('Missing payload for ROTATE_CREATURE.');
+    expect(result.reason?.id).toBe('engine.error.rotate_missing_payload');
   });
 
   it('returns false for action with wrong data type in payload', () => {
     const action: GameAction = { type: 'ROTATE_CREATURE', payload: { playerId: player1Id, creatureId: 12345 } as any };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toMatch(/Creature to rotate not found/i);
+    expect(result.reason?.id).toBe('engine.error.creature_not_found');
   });
 
   it('returns false for action in wrong phase', () => {
@@ -145,7 +145,7 @@ describe('isValidAction', () => {
     const action: GameAction = { type: 'ROTATE_CREATURE', payload: { playerId: player1Id, creatureId: state.players[0].creatures[0].id } as RotateCreaturePayload };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toMatch(/Not in action phase/i);
+    expect(result.reason?.id).toBe('engine.error.not_action_phase');
   });
 
   it('returns false for action by wrong player', () => {
@@ -153,14 +153,14 @@ describe('isValidAction', () => {
     const action: GameAction = { type: 'END_TURN', payload: { playerId: otherPlayerId } as EndTurnPayload };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toBe("Not the current player's turn or action not for this player.");
+    expect(result.reason?.id).toBe('engine.error.not_players_turn');
   });
 
   it('returns false for action on non-existent creature', () => {
     const action: GameAction = { type: 'ROTATE_CREATURE', payload: { playerId: player1Id, creatureId: 'nonexistent' } as RotateCreaturePayload };
     const result = isValidAction(state, action);
     expect(result.isValid).toBe(false);
-    expect(result.reason).toMatch(/Creature to rotate not found/i);
+    expect(result.reason?.id).toBe('engine.error.creature_not_found');
   });
 
   it('returns true for SUMMON_KNOWLEDGE on an occupied slot because replacement is allowed', () => {

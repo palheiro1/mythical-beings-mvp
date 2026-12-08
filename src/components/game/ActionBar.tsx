@@ -1,5 +1,6 @@
 import React from 'react';
 import { Clock3, Hourglass, SkipForward } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ArenaButton, StatusBadge } from '../ui/index.js';
 
 interface ActionBarProps {
@@ -28,33 +29,34 @@ const ActionBar: React.FC<ActionBarProps> = ({
   onEndTurnClick, // Destructure the new prop
 }) => {
 
+  const { t } = useTranslation();
   const validActionsTaken = typeof actionsTaken === 'number' ? actionsTaken : 0;
   const validActionsPerTurn = typeof actionsPerTurn === 'number' && actionsPerTurn > 0 ? actionsPerTurn : 2;
   const actionsLeft = Math.max(0, validActionsPerTurn - validActionsTaken);
 
   const getPhaseMessage = () => {
     if (winner) {
-        return `Game Over! Winner: ${winnerLabel || 'Player'}`;
+        return t('table.gameOverWinner', { winner: winnerLabel || t('table.player') });
     }
-    if (isSpectator) return "Spectating";
-    if (!isMyTurn) return currentActorLabel ? `${currentActorLabel}'s Turn` : "Opponent's Turn";
+    if (isSpectator) return t('table.spectating');
+    if (!isMyTurn) return currentActorLabel ? t('table.actorTurn', { label: currentActorLabel }) : t('table.opponentsTurn');
 
     switch (phase) {
       case 'knowledge':
-        return "Your Turn: Knowledge Phase";
+        return t('table.yourTurnKnowledge');
       case 'action': {
         const actionsText = isNaN(actionsLeft) ? '...' : actionsLeft;
         const turnText = isNaN(validActionsPerTurn) ? '...' : validActionsPerTurn;
         // Display timer only during action phase and if it's my turn
-        const timerText = isMyTurn ? ` - Time: ${turnTimer}s` : ''; 
-        return `Your Turn: Action Phase (${actionsText}/${turnText} actions left${timerText})`;
+        const timerText = isMyTurn ? t('table.actionsTimer', { seconds: turnTimer }) : '';
+        return t('table.yourTurnAction', { actions: `${actionsText}/${turnText}`, timer: timerText });
       }
       case 'loading':
-          return "Loading...";
+          return t('table.loading');
       case 'end':
-          return "Game Ended";
+          return t('table.gameEnded');
       default:
-        return `Your Turn: ${phase}`;
+        return t('table.yourTurnPhase', { phase });
     }
   };
 
@@ -65,7 +67,7 @@ const ActionBar: React.FC<ActionBarProps> = ({
       <div className="surface-obsidian grid min-h-16 grid-cols-1 items-center gap-3 rounded-xl border px-4 py-3 md:grid-cols-[240px_1fr_260px]">
       <div className="flex items-center gap-2">
         <StatusBadge tone={winner ? 'red' : isMyTurn ? 'violet' : 'muted'}>
-          {winner ? 'Game Over' : isMyTurn ? 'Your Turn' : isSpectator ? 'Spectating' : 'Opponent Turn'}
+          {winner ? t('table.gameOverBadge') : isMyTurn ? t('table.yourTurn') : isSpectator ? t('table.spectating') : t('table.opponentTurn')}
         </StatusBadge>
       </div>
       <div className="text-center">
@@ -83,7 +85,7 @@ const ActionBar: React.FC<ActionBarProps> = ({
                 style={{ width: `${Math.max(0, Math.min(100, (turnTimer / 30) * 100))}%` }}
               />
             </div>
-            <span className="w-8 text-right font-mono text-xs text-cyan-100">{turnTimer}s</span>
+            <span className="w-8 text-right font-mono text-xs text-cyan-100">{t('table.secondsShort', { seconds: turnTimer })}</span>
           </div>
         )}
         {isMyTurn && phase === 'action' && (
@@ -98,7 +100,7 @@ const ActionBar: React.FC<ActionBarProps> = ({
             onClick={onEndTurnClick}
             icon={<SkipForward className="h-4 w-4" aria-hidden />}
           >
-            End Turn
+            {t('history.endTurn')}
           </ArenaButton>
         )}
       </div>

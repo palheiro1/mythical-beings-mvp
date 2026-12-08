@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { LogIn, Mail, ShieldCheck, WalletCards } from 'lucide-react';
 import TrainingLanding from '../components/training/TrainingLanding.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -19,6 +20,7 @@ function formatCooldown(seconds: number): string {
 }
 
 const Home: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const duelIntent = CASUAL_DUELS_ENABLED && duelSignInIntent(location.search);
@@ -75,7 +77,7 @@ const Home: React.FC = () => {
     try {
       await signInWithGoogle();
     } catch (error: any) {
-      setAuthError(error.message || 'Could not start Google sign-in.');
+      setAuthError(error.message || t('home.googleError'));
       setAuthMode(null);
     }
   };
@@ -90,7 +92,7 @@ const Home: React.FC = () => {
     try {
       await signInWithPlayHubEmail(email);
     } catch (error: any) {
-      setAuthError(error.message || 'Could not send Play Hub login link.');
+      setAuthError(error.message || t('home.emailLinkError'));
     } finally {
       setAuthMode(null);
     }
@@ -103,7 +105,7 @@ const Home: React.FC = () => {
     try {
       await connectPolygonWallet();
     } catch (error: any) {
-      setAuthError(error.message || 'Could not link Polygon wallet.');
+      setAuthError(error.message || t('home.walletError'));
     } finally {
       setAuthMode(null);
     }
@@ -119,7 +121,7 @@ const Home: React.FC = () => {
                     className="min-h-11 rounded-lg px-3 text-sm font-bold uppercase tracking-normal text-cyan-200 transition hover:bg-white/[0.05] hover:text-cyan-100"
                     aria-expanded={showSignInOptions}
                   >
-                    {showSignInOptions ? 'Hide Play Hub sign-in' : 'Optional: sign in to Play Hub'}
+                    {showSignInOptions ? t('home.hideSignIn') : t('home.optionalSignIn')}
                   </button>}
 
                   {(duelIntent || showSignInOptions) && (
@@ -134,7 +136,7 @@ const Home: React.FC = () => {
                         icon={<LogIn className="h-5 w-5" aria-hidden />}
                         fullWidth
                       >
-                        {authMode === 'google' ? 'Redirecting...' : loading ? 'Checking Play Hub session...' : 'Continue with Google'}
+                        {authMode === 'google' ? t('home.redirecting') : loading ? t('home.checkingSession') : t('home.continueWithGoogle')}
                       </ArenaButton>
 
                       <button
@@ -143,12 +145,12 @@ const Home: React.FC = () => {
                         className="min-h-11 rounded-lg px-3 text-sm font-bold uppercase tracking-normal text-slate-300 transition hover:bg-white/[0.05] hover:text-cyan-100"
                         aria-expanded={showEmailFallback}
                       >
-                        {showEmailFallback ? 'Hide email link' : 'Use email link'}
+                        {showEmailFallback ? t('home.hideEmailLink') : t('home.useEmailLink')}
                       </button>
 
                       {showEmailFallback && (
                         <form onSubmit={handleEmailLogin} className="space-y-4">
-                          <label htmlFor="playhub-email-preview" className="sr-only">Play Hub email</label>
+                          <label htmlFor="playhub-email-preview" className="sr-only">{t('home.playHubEmail')}</label>
                           <Input
                             id="playhub-email-preview"
                             type="email"
@@ -168,19 +170,19 @@ const Home: React.FC = () => {
                             fullWidth
                           >
                             {authMode === 'email'
-                              ? 'Sending...'
+                              ? t('home.sending')
                               : magicLinkCoolingDown
-                                ? `Resend in ${formatCooldown(magicLinkCooldownSeconds)}`
+                                ? t('home.resendIn', { time: formatCooldown(magicLinkCooldownSeconds) })
                                 : magicLinkSentTo
-                                  ? 'Resend Play Hub link'
-                                  : 'Send email link'}
+                                  ? t('home.resendLink')
+                                  : t('home.sendEmailLink')}
                           </ArenaButton>
                         </form>
                       )}
 
                       {magicLinkSentTo && showEmailFallback && (
                         <div className="rounded-xl border border-emerald-300/30 bg-emerald-500/10 p-4 text-sm text-emerald-100" aria-live="polite">
-                          Login link sent to {magicLinkSentTo}.
+                          {t('home.loginLinkSent', { email: magicLinkSentTo })}
                         </div>
                       )}
                     </div>
@@ -188,13 +190,13 @@ const Home: React.FC = () => {
                 </div>
               ) : (
                 <div className="rounded-xl border border-emerald-300/25 bg-emerald-500/10 p-4 text-sm text-emerald-100">
-                  Signed in as {profile?.display_name || profile?.username || user.email || 'Play Hub player'}. {polygonWallet ? 'Polygon wallet linked.' : 'No wallet is needed for training.'}
+                  {t('home.signedInAs', { name: profile?.display_name || profile?.username || user.email || t('nav.player') })} {polygonWallet ? t('home.walletLinked') : t('home.noWalletNeeded')}
                 </div>
               )}
 
               {!duelIntent && <div className="flex items-center justify-center gap-2 text-sm text-slate-400">
                 <ShieldCheck className="h-4 w-4 text-cyan-200" aria-hidden />
-                <span>Solo training does not affect rankings or award competitive rewards.</span>
+                <span>{t('home.soloNoRankings')}</span>
               </div>}
 
               {authError && (duelIntent || showSignInOptions) && (
@@ -208,8 +210,8 @@ const Home: React.FC = () => {
   if (duelIntent) return (
     <PageShell contentClassName="max-w-xl">
       <Panel id="account" className="space-y-2 p-6">
-        <h1 className="text-3xl font-bold">{duelIntent === 'public' ? 'Sign in to create a public duel' : duelIntent === 'new' ? 'Sign in to create a duel' : 'Sign in to join this duel'}</h1>
-        <p>Continue with your Play Hub account to return to the duel lobby.</p>
+        <h1 className="text-3xl font-bold">{duelIntent === 'public' ? t('home.publicDuelTitle') : duelIntent === 'new' ? t('home.newDuelTitle') : t('home.joinDuelTitle')}</h1>
+        <p>{t('home.duelIntentLead')}</p>
         {accountPanel}
       </Panel>
     </PageShell>
@@ -219,8 +221,8 @@ const Home: React.FC = () => {
   return (
     <div className="arena-page flex min-h-[calc(100dvh-var(--navbar-height))] items-center justify-center p-6 text-white">
       <Panel className="w-full max-w-2xl p-8 text-center">
-        <h1 className="font-display text-4xl">Welcome to Wisdom Duel</h1>
-        <p className="mt-4 text-slate-300">Collect powerful cards, command legendary beings, and battle for control of the arena.</p>
+        <h1 className="font-display text-4xl">{t('home.welcomeTitle')}</h1>
+        <p className="mt-4 text-slate-300">{t('home.welcomeLead')}</p>
           {!TRAINING_PREVIEW_ENABLED && (!user ? (
             <div className="mt-8 space-y-4">
               <ArenaButton
@@ -232,7 +234,7 @@ const Home: React.FC = () => {
                 icon={<LogIn className="h-5 w-5" aria-hidden />}
                 fullWidth
               >
-                {authMode === 'google' ? 'Redirecting...' : 'Continue with Google'}
+                {authMode === 'google' ? t('home.redirecting') : t('home.continueWithGoogle')}
               </ArenaButton>
 
               <button
@@ -240,12 +242,12 @@ const Home: React.FC = () => {
                 onClick={() => setShowEmailFallback((visible) => !visible)}
                 className="text-sm font-bold uppercase tracking-normal text-slate-400 transition hover:text-cyan-100"
               >
-                {showEmailFallback ? 'Hide email link' : 'Use email link'}
+                {showEmailFallback ? t('home.hideEmailLink') : t('home.useEmailLink')}
               </button>
 
               {showEmailFallback && (
                 <form onSubmit={handleEmailLogin} className="space-y-4">
-                  <label htmlFor="playhub-email" className="sr-only">Play Hub email</label>
+                  <label htmlFor="playhub-email" className="sr-only">{t('home.playHubEmail')}</label>
                   <Input
                     id="playhub-email"
                     type="email"
@@ -265,22 +267,22 @@ const Home: React.FC = () => {
                     fullWidth
                   >
                     {authMode === 'email'
-                      ? 'Sending...'
+                      ? t('home.sending')
                       : magicLinkCoolingDown
-                        ? `Resend in ${formatCooldown(magicLinkCooldownSeconds)}`
+                        ? t('home.resendIn', { time: formatCooldown(magicLinkCooldownSeconds) })
                         : magicLinkSentTo
-                          ? 'Resend Play Hub link'
-                          : 'Send email link'}
+                          ? t('home.resendLink')
+                          : t('home.sendEmailLink')}
                   </ArenaButton>
                 </form>
               )}
 
               {magicLinkSentTo && showEmailFallback && (
                 <div className="rounded-xl border border-emerald-300/30 bg-emerald-500/10 p-4 text-sm text-emerald-100" aria-live="polite">
-                  Login link sent to {magicLinkSentTo}.
+                  {t('home.loginLinkSent', { email: magicLinkSentTo })}
                   {magicLinkCoolingDown && (
                     <span className="block pt-1 text-emerald-100/80">
-                      Resend available in {formatCooldown(magicLinkCooldownSeconds)}.
+                      {t('home.resendAvailable', { time: formatCooldown(magicLinkCooldownSeconds) })}
                     </span>
                   )}
                 </div>
@@ -289,7 +291,7 @@ const Home: React.FC = () => {
           ) : !polygonWallet ? (
             <div className="mt-8 space-y-4">
               <div className="rounded-xl border border-cyan-300/25 bg-cyan-500/10 p-4 text-sm text-cyan-100">
-                Signed in as {profile?.display_name || profile?.username || user.email || 'Play Hub player'}.
+                {t('home.signedInAs', { name: profile?.display_name || profile?.username || user.email || t('nav.player') })}
               </div>
               <ArenaButton
                 type="button"
@@ -300,7 +302,7 @@ const Home: React.FC = () => {
                 icon={<WalletCards className="h-5 w-5" aria-hidden />}
                 fullWidth
               >
-                {authMode === 'polygon' ? 'Linking...' : 'Link Polygon Wallet'}
+                {authMode === 'polygon' ? t('home.linking') : t('home.linkPolygonWallet')}
               </ArenaButton>
             </div>
           ) : null)}
@@ -309,12 +311,12 @@ const Home: React.FC = () => {
             <>
               <div className="mt-6 flex flex-col items-center justify-center gap-2 text-sm text-slate-400 sm:flex-row">
                 <ShieldCheck className="h-4 w-4 text-cyan-200" aria-hidden />
-                <span>Play Hub identity is required.</span>
+                <span>{t('home.identityRequired')}</span>
                 <span className="hidden text-slate-600 sm:inline">|</span>
                 <span className="text-cyan-200">
                   {TRAINING_PREVIEW_ENABLED
-                    ? 'No wallet is needed for training.'
-                    : 'A carteira Polygon só é necessária para receber prémios e participar em duelos com aposta.'}
+                    ? t('home.noWalletNeeded')
+                    : t('home.walletOnlyForPrizes')}
                 </span>
               </div>
 

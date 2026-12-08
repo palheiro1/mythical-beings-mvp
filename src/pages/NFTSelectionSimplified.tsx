@@ -12,10 +12,11 @@ import { creatures as creatureData } from '@mythicalb/wisdom-duel-engine/catalog
 import { ArenaButton, ErrorRecoveryPanel, Panel, SpinnerEmblem, StatusBadge } from '../components/ui/index.js';
 import { cn } from '../components/ui/cn.js';
 import { clearBotCreatureSelection, writeBotCreatureSelection } from '../utils/botSelection.js';
+import { useTranslation } from 'react-i18next';
 import {
-  CHAMPIONSHIP_MESSAGE,
+  CHAMPIONSHIP_KEY,
   TRAINING_PREVIEW_ENABLED,
-  TRAINING_PREVIEW_LABEL,
+  TRAINING_PREVIEW_KEY,
 } from '../config/release.js';
 
 // --- Define ALL_CREATURES constant ---
@@ -29,6 +30,14 @@ interface NFTSelectionSimplifiedProps {
   mode?: SelectionMode;
 }
 
+/** Known failures are stable keys translated at render (keeps `t` out of effects);
+ * SDK/navigation-manager errors stay raw English strings. */
+type TeamErrorReasonKey = 'team.errors.identifyFailed' | 'team.errors.loadHandFailed' | 'team.errors.confirmFailed';
+type TeamError =
+  | { key: TeamErrorReasonKey; params: { reason: string } }
+  | { key: 'team.errors.missingId' | 'team.errors.identifying' | 'team.errors.sessionNotFound' | 'team.errors.notParticipant' | 'team.errors.managerNotReady' }
+  | string;
+
 function dealTrainingHand(): Creature[] {
   return [...ALL_CREATURES]
     .sort(() => Math.random() - 0.5)
@@ -36,13 +45,14 @@ function dealTrainingHand(): Creature[] {
 }
 
 const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 'pvp' }) => {
+  const { t } = useTranslation();
   const isBotMode = mode === 'bot';
   const [selected, setSelected] = useState<string[]>([]);
   const [timer, setTimer] = useState(60);
   const [waiting, setWaiting] = useState(false);
   const [isLoadingHand, setIsLoadingHand] = useState(true);
   const [dealtCreatures, setDealtCreatures] = useState<Creature[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<TeamError | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
 
   const navigate = useNavigate();
@@ -68,9 +78,9 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
     if (isBotMode) return;
 
     if (!gameId || !currentPlayerId || authError) {
-      if (!gameId) setError("Game ID missing from URL.");
-      if (!currentPlayerId && !authError) setError("Identifying player...");
-      if (authError) setError(`Error identifying player: ${authError}`);
+      if (!gameId) setError({ key: 'team.errors.missingId' });
+      if (!currentPlayerId && !authError) setError({ key: 'team.errors.identifying' });
+      if (authError) setError({ key: 'team.errors.identifyFailed', params: { reason: authError } });
       setIsLoadingHand(false);
       return;
     }
@@ -159,10 +169,10 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
           getCardGameSessionState(gameId),
         ]);
 
-        if (!gameData || !cardState) throw new Error('Session not found');
+        if (!gameData || !cardState) throw new Error('team.errors.sessionNotFound');
 
         const participant = gameData.participants?.find(p => p.player_id === currentPlayerId);
-        if (!participant) throw new Error('You are not part of this session');
+        if (!participant) throw new Error('team.errors.notParticipant');
 
         const hand = cardState.dealt_hands?.[String(participant.slot)];
 
@@ -188,7 +198,9 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
 
       } catch (error: any) {
         console.error('[NFTSelection] Error loading hand:', error);
-        setError(`Failed to load hand: ${error.message}`);
+        setError(error.message === 'team.errors.sessionNotFound' || error.message === 'team.errors.notParticipant'
+          ? { key: error.message }
+          : { key: 'team.errors.loadHandFailed', params: { reason: error.message ?? '' } });
         setIsLoadingHand(false);
       }
     };
@@ -234,11 +246,11 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
       }
 
       if (!gameId) {
-        throw new Error('Game ID missing from URL.');
+        throw new Error('team.errors.missingId');
       }
 
       if (!navigationManagerRef.current) {
-        throw new Error('Selection manager is not ready');
+        throw new Error('team.errors.managerNotReady');
       }
 
       console.log('[NFTSelection] Confirming selection:', selected);
@@ -294,7 +306,9 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
 
     } catch (error: any) {
       console.error('[NFTSelection] Error confirming selection:', error);
-      setError(`Failed to confirm selection: ${error.message}`);
+      setError(error.message === 'team.errors.missingId' || error.message === 'team.errors.managerNotReady'
+        ? { key: error.message }
+        : { key: 'team.errors.confirmFailed', params: { reason: error.message ?? '' } });
       setIsConfirming(false);
     }
   };
@@ -307,10 +321,18 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
   };
 
   // Render loading state
+  const errorText = error == null
+    ? ''
+    : typeof error === 'string'
+      ? error
+      : error.key === 'team.errors.identifyFailed' || error.key === 'team.errors.loadHandFailed' || error.key === 'team.errors.confirmFailed'
+        ? t(error.key, error.params)
+        : t(error.key);
+
   if (authError && !isBotMode) {
     return (
       <div className="arena-page flex min-h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
-        <ErrorRecoveryPanel title="Could not identify player" message={authError} onBack={() => navigate(backTarget)} backLabel="Back" />
+        <ErrorRecoveryPanel title={t('team.authErrorTitle')} message={authError} onBack={() => navigate(backTarget)} backLabel={t('team.back')} />
       </div>
     );
   }
@@ -318,7 +340,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
   if (isLoadingHand) {
     return (
       <div className="arena-page flex min-h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
-        <SpinnerEmblem label="Loading your hand... Waiting for cards to be dealt." />
+        <SpinnerEmblem label={t('team.loadingHand')} />
       </div>
     );
   }
@@ -326,7 +348,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
   if (error) {
     return (
       <div className="arena-page flex min-h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
-        <ErrorRecoveryPanel title="Could not load selection" message={error} onBack={() => navigate(backTarget)} onRetry={() => window.location.reload()} backLabel="Back" />
+        <ErrorRecoveryPanel title={t('team.errorTitle')} message={errorText} onBack={() => navigate(backTarget)} onRetry={() => window.location.reload()} backLabel={t('team.back')} />
       </div>
     );
   }
@@ -334,7 +356,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
   if (dealtCreatures.length === 0) {
     return (
       <div className="arena-page flex min-h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4">
-        <ErrorRecoveryPanel title="No cards available" message="Could not load your hand. Please refresh or go back." onBack={() => navigate(backTarget)} onRetry={() => window.location.reload()} backLabel="Back" />
+        <ErrorRecoveryPanel title={t('team.noCardsTitle')} message={t('team.noCards')} onBack={() => navigate(backTarget)} onRetry={() => window.location.reload()} backLabel={t('team.back')} />
       </div>
     );
   }
@@ -348,13 +370,13 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
         <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <button type="button" onClick={() => navigate(backTarget)} className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-slate-300 transition hover:text-white">
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Back
+            {t('team.back')}
           </button>
-          {gameId && !isBotMode && <StatusBadge tone="violet">Live Match</StatusBadge>}
+          {gameId && !isBotMode && <StatusBadge tone="violet">{t('team.liveBadge')}</StatusBadge>}
           {isBotMode && (
             <StatusBadge tone="amber">
               <Bot className="h-3.5 w-3.5" aria-hidden />
-              {TRAINING_PREVIEW_ENABLED ? TRAINING_PREVIEW_LABEL : 'Training Setup'}
+              {TRAINING_PREVIEW_ENABLED ? t(TRAINING_PREVIEW_KEY) : t('team.trainingBadge')}
             </StatusBadge>
           )}
         </div>
@@ -369,18 +391,18 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
             <div className="text-center lg:text-left">
               <StatusBadge tone={selected.length === 3 ? 'green' : 'violet'} className="mb-4">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-                {selected.length === 3 ? 'Ready' : 'Choose exactly 3'}
+                {selected.length === 3 ? t('team.readyBadge') : t('team.chooseBadge')}
               </StatusBadge>
               <h1 className="font-display text-4xl font-black text-slate-50">
-                {isBotMode ? 'Select Your Training Team' : 'Select Your Team'}
+                {isBotMode ? t('team.titleBot') : t('team.titlePvp')}
               </h1>
               <p className="mt-3 text-slate-300">
                 {isBotMode
-                  ? 'Choose exactly 3 creatures before facing the bot. Training runs locally and does not require an account or wallet.'
-                  : 'Choose exactly 3 creatures to enter the arena. You cannot select more than 3.'}
+                  ? t('team.subtitleBot')
+                  : t('team.subtitlePvp')}
               </p>
               {isBotMode && TRAINING_PREVIEW_ENABLED && (
-                <p className="mt-2 text-sm text-amber-100/80">{CHAMPIONSHIP_MESSAGE}</p>
+                <p className="mt-2 text-sm text-amber-100/80">{t(CHAMPIONSHIP_KEY)}</p>
               )}
               {isBotMode && (
                 <ArenaButton
@@ -391,7 +413,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
                   className="mt-4"
                   disabled={isConfirming}
                 >
-                  Shuffle Hand
+                  {t('team.shuffle')}
                 </ArenaButton>
               )}
             </div>
@@ -400,7 +422,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
                 <div>
                   <Clock3 className="mx-auto mb-1 h-5 w-5" aria-hidden />
                   <div className="text-4xl font-black leading-none">{timer}</div>
-                  <div className="text-[10px] font-bold uppercase tracking-normal">{timer === 0 ? 'expired' : 'sec'}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-normal">{timer === 0 ? t('team.expired') : t('team.sec')}</div>
                 </div>
               </div>
             )}
@@ -408,7 +430,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
 
           {!isBotMode && timer === 0 && !waiting && (
             <div className="state-relic mb-6 rounded-xl border px-4 py-3 text-sm">
-              Selection timer expired. You can still choose and confirm your team when ready.
+              {t('team.timerExpired')}
             </div>
           )}
 
@@ -429,7 +451,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
                     onClick={() => toggleSelect(card.id)}
                     isSelected={isSelected}
                     isDisabled={waiting || isConfirming}
-                    ariaLabel={`${card.name}, ${isSelected ? 'selected' : 'not selected'} for team selection`}
+                    ariaLabel={t('team.cardAria', { card: card.name, state: isSelected ? t('team.cardStateSelected') : t('team.cardStateUnselected') })}
                   />
                   {isSelected && (
                     <div className="absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full border border-amber-200 bg-amber-400 text-black shadow-lg">
@@ -444,9 +466,9 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
           <div className="surface-obsidian rounded-xl border p-4 sm:p-5">
             <div className="grid gap-5 lg:grid-cols-[1fr_auto_auto] lg:items-center">
               <div>
-                <h2 className="font-display text-2xl font-bold text-amber-200">Your Team ({selected.length}/3)</h2>
+                <h2 className="font-display text-2xl font-bold text-amber-200">{t('team.teamHeading', { n: selected.length })}</h2>
                 <p className="mt-1 text-sm text-slate-400">
-                  Click a selected mini card to remove it before {isBotMode ? 'starting training' : 'confirmation'}.
+                  {isBotMode ? t('team.removeHintBot') : t('team.removeHintPvp')}
                 </p>
                 {selected.length > 0 && (
                   <div className="mt-4 flex flex-wrap gap-3">
@@ -462,7 +484,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
                             onClick={() => toggleSelect(card.id)}
                             isSelected={true}
                             isDisabled={waiting || isConfirming}
-                            ariaLabel={`Remove ${card.name} from selected team`}
+                            ariaLabel={t('team.removeAria', { card: card.name })}
                           />
                         </div>
                       ))}
@@ -473,13 +495,13 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
               <div className="state-relic grid h-20 w-20 place-items-center rounded-xl border text-center">
                 <div>
                   <div className="text-3xl font-black text-amber-200">{selected.length}/3</div>
-                  <div className="text-[10px] font-bold uppercase tracking-normal text-slate-400">Selected</div>
+                  <div className="text-[10px] font-bold uppercase tracking-normal text-slate-400">{t('team.selected')}</div>
                 </div>
               </div>
 
               <div className="text-center">
                 {waiting && !isBotMode ? (
-                  <StatusBadge tone="green">Waiting for opponent...</StatusBadge>
+                  <StatusBadge tone="green">{t('team.waiting')}</StatusBadge>
                 ) : (
                   <ArenaButton
                     type="button"
@@ -488,7 +510,7 @@ const NFTSelectionSimplified: React.FC<NFTSelectionSimplifiedProps> = ({ mode = 
                     loading={isConfirming}
                     size="lg"
                   >
-                    {isConfirming ? 'Confirming...' : isBotMode ? `Start Training (${selected.length}/3)` : `Confirm Selection (${selected.length}/3)`}
+                    {isConfirming ? t('team.confirming') : isBotMode ? t('team.startTraining', { n: selected.length }) : t('team.confirmSelection', { n: selected.length })}
                   </ArenaButton>
                 )}
               </div>

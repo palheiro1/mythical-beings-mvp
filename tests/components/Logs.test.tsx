@@ -2,7 +2,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Logs from '../../src/components/game/Logs.js';
-import { formatGameHistoryEntry } from '../../src/utils/gameHistory.js';
+import { formatLogEntry } from '../../src/utils/gameHistory.js';
+import { i18n } from '../../src/i18n/i18n.js';
+
+const tEn = i18n.t.bind(i18n);
 
 describe('Logs', () => {
   afterEach(() => {
@@ -26,7 +29,7 @@ describe('Logs', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it('keeps a complete numbered history and presents player names instead of identifiers', () => {
+  it('renders structured entries with player labels instead of identifiers', () => {
     render(
       <Logs
         logs={[
@@ -34,36 +37,41 @@ describe('Logs', () => {
           'Combat: local-player absorbs all damage (raw 0 - defense 2).',
           'bot-player draws a card.',
         ]}
+        logMessages={[
+          { id: 'engine.log.turn_started', params: { turn: 1, playerId: 'local-player', actionsPerTurn: 2 } },
+          { id: 'engine.log.power_before_after', params: { before: 2, after: 0 } },
+          { id: 'engine.log.player_drew_from_market', params: { playerId: 'bot-player', knowledgeId: 'aerial3' } },
+        ]}
         playerLabels={{ 'local-player': 'You', 'bot-player': 'Training Bot' }}
       />,
     );
 
     expect(screen.getByRole('list', { name: /complete game history/i })).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByText('You start the turn.')).toBeInTheDocument();
-    expect(screen.getByText(/You absorb all damage \(raw 0 - defense 2\)/)).toBeInTheDocument();
-    expect(screen.getByText('Training Bot draws a card.')).toBeInTheDocument();
+    expect(screen.getByText('Turn 1: Player You starts. Actions: 2')).toBeInTheDocument();
+    expect(screen.getByText('Power: 2 -> 0')).toBeInTheDocument();
+    expect(screen.getByText('Player Training Bot drew Owl from the market.')).toBeInTheDocument();
     expect(screen.queryByText(/local-player|bot-player/)).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Latest event: Training Bot draws a card.');
+    expect(screen.getByRole('status')).toHaveTextContent('Latest event: Player Training Bot drew Owl from the market.');
   });
 
-  it('reads earlier plays and effect timings in the current vocabulary', () => {
-    expect(formatGameHistoryEntry('local-player summoned Lepidoptera onto tarasca.', { 'local-player': 'You' }))
-      .toBe('You played Lepidoptera on Tarasca.');
-    expect(formatGameHistoryEntry('local-player replaced Blue Sky with Lepidoptera onto tarasca.', { 'local-player': 'You' }))
-      .toBe('You played Lepidoptera on Tarasca, replacing Blue Sky.');
-    expect(formatGameHistoryEntry('[Apparition] Lepidoptera grants +1 Power.'))
-      .toBe('On play · Lepidoptera grants +1 Power.');
-    expect(formatGameHistoryEntry('[Final] Galapago grants an action.'))
-      .toBe('On final rotation · Galapago grants an action.');
+  it('passes English compat entries through untouched when no structured message exists', () => {
+    // Pre-migration snapshots carry no `logMessages`; the English text is shown
+    // as-is and never parsed or rewritten.
+    expect(formatLogEntry('Player drew a card.', undefined, { bot: 'Bot' })).toBe('Player drew a card.');
   });
 
-  it('formats tagged entries without altering identifiers inside longer words', () => {
-    expect(formatGameHistoryEntry('[Action] bot acts after robot.', { bot: 'Bot' }))
-      .toBe('Bot acts after robot.');
-    expect(formatGameHistoryEntry(
-      'Game bot-1787922923048 initialized. Player 1 starts.',
-      { 'local-player': 'You', bot: 'Training Bot' },
-    )).toBe('Game initialized. You start.');
+  it('translates app-owned log tokens with the active language', () => {
+    expect(formatLogEntry('@training.resigned', undefined, {}, (key: string) => `concede:${key}`))
+      .toBe('concede:training.concededPractice');
+  });
+
+  it('resolves card references as catalog names in structured entries', () => {
+    expect(formatLogEntry(
+      'ignored',
+      { id: 'engine.log.effect_discarded_opposing_knowledge', params: { knowledgeId: 'terrestrial4', discardedIds: 'aerial3, tarasca' } },
+      {},
+      tEn,
+    )).toBe('Fire discarded Owl, Tarasca from the opposing field.');
   });
 });

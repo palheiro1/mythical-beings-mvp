@@ -102,7 +102,7 @@ describe('Aquatic2 (Asteroid) Effect', () => {
     );
     // Asteroid gives 1 defense from its value cycle and +1 more when the opposing slot is empty.
     expect(result.finalDamage).toBe(0);
-    expect(result.logs.some(log => log.includes('Asteroid') && log.includes('+1 Defense'))).toBe(true);
+    expect(result.entries.some(({ text }) => text.includes('Asteroid') && text.includes('+1 Defense'))).toBe(true);
   });
 
   it('should only provide value-cycle defense if opposing slot has knowledge', () => {
@@ -119,6 +119,6 @@ describe('Aquatic2 (Asteroid) Effect', () => {
       fieldSlotIndex
     );
     expect(result.finalDamage).toBe(1);
-    expect(result.logs.some(log => log.includes('Asteroid') && log.includes('+1 Defense'))).toBe(true);
+    expect(result.entries.some(({ text }) => text.includes('Asteroid') && text.includes('+1 Defense'))).toBe(true);
   });
 });

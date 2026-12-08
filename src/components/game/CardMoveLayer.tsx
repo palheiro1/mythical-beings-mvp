@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
+import { useTranslation } from 'react-i18next';
 import CardFaceByImage from '../CardFaceByImage.js';
 
 export type MoveEvent = {
@@ -17,6 +18,7 @@ interface CardMoveLayerProps {
 
 const CardMoveLayer: React.FC<CardMoveLayerProps> = ({ event, onDone, durationMs = 500 }) => {
   const registry = useCardRegistry();
+  const { t } = useTranslation();
   const [style, setStyle] = useState<React.CSSProperties | null>(null);
   const [visible, setVisible] = useState(false);
 
@@ -61,7 +63,7 @@ const CardMoveLayer: React.FC<CardMoveLayerProps> = ({ event, onDone, durationMs
 
   return (
     <div style={style} className="pointer-events-none select-none">
-      <CardFaceByImage src={event.image} alt="Moving card" className="h-full w-full" />
+      <CardFaceByImage src={event.image} alt={t('table.movingCard')} className="h-full w-full" />
     </div>
   );
 };

@@ -61,7 +61,7 @@ describe('match audio lifecycle', () => {
     vi.stubGlobal('AudioContext', undefined);
     const error = vi.fn(); const audio = new TrainingAudio(error);
     expect(await audio.unlock()).toBe(false);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('could not start'));
+    expect(error).toHaveBeenCalledWith('soundFailed');
     expect(() => audio.play({ kind: 'block' })).not.toThrow(); audio.dispose();
   });
 });

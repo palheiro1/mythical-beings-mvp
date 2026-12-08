@@ -1,6 +1,9 @@
 import { getDisplayCardById } from './cardCatalog.js';
+import type { TFunction } from 'i18next';
+import { i18n } from '../i18n/i18n.js';
 import type { CompetitiveProjection } from '@mythicalb/wisdom-duel-engine';
-import { cardAnchor, projectCues, type PresentationCue, type CueTarget } from '../game/presentation.js';
+import { cardAnchor, projectCues, type CueSource, type PresentationCue, type CueTarget } from '../game/presentation.js';
+import { localizeCardName, localizeEngineMessage } from '../i18n/engineText.js';
 import type { Creature, GameState, Knowledge } from '../game/types.js';
 
 export interface CardPosition {
@@ -86,87 +89,130 @@ export function duelMotion(previous: DuelView, current: DuelView, showChoices: b
   return [];
 }
 
-function describeTarget(target: CueTarget) {
-  if (target.before === undefined || target.after === undefined) return target.label;
-  return `${target.label} · ${target.unit === 'Wisdom' ? 'Wisdom ' : ''}${target.before} → ${target.after}${target.unit === '°' ? '°' : ''}`;
+/** Cue labels and reasons render from the engine's structured companions:
+ * card references resolve from the catalog by ID, generic labels from their message ID. */
+function cueLabel(t: TFunction, source: CueSource | CueTarget): string {
+  return source.cardId ? localizeCardName(t, source.cardId, source.label)
+    : source.labelMessage ? localizeEngineMessage(t, source.labelMessage)
+    : source.label;
 }
 
-function zoneName(zone: string, viewer: string) {
+function cueReason(t: TFunction, cue: PresentationCue): string | undefined {
+  return cue.reasonMessage ? localizeEngineMessage(t, cue.reasonMessage) : cue.reason;
+}
+
+function describeTarget(target: CueTarget, t: TFunction) {
+  const label = cueLabel(t, target);
+  if (target.before === undefined || target.after === undefined) return label;
+  if (target.unitKind === 'wisdom') {
+    return `${label} · ${t('motion.wisdomChange', { before: target.before, after: target.after })}`;
+  }
+  return `${label} · ${target.before} → ${target.after}°`;
+}
+
+function zoneName(zone: string, viewer: string, t: TFunction) {
   if (zone.startsWith('slot:') || zone.startsWith('creature:')) {
     const [, owner, id] = zone.split(':');
-    return `${viewer === 'spectator' ? (owner === '0' ? 'Player 1’s' : 'Player 2’s') : owner === viewer ? 'your' : 'opposing'} ${getDisplayCardById(id)?.name ?? 'Creature'}`;
+    const side =
+      viewer === 'spectator'
+        ? owner === '0'
+          ? t('motion.zone.player1')
+          : t('motion.zone.player2')
+        : owner === viewer
+          ? t('motion.zone.your')
+          : t('motion.zone.opposing');
+    return `${side} ${getDisplayCardById(id)?.name ?? t('motion.zone.creature')}`;
   }
-  if (viewer === 'spectator' && zone.startsWith('hand:')) return zone === 'hand:0' ? 'Player 1’s hand' : 'Player 2’s hand';
-  if (zone.startsWith('hand:')) return zone === `hand:${viewer}` ? 'your hand' : 'opponent’s hand';
-  return ({ market: 'Market', discard: 'Discards', deck: 'Deck' } as Record<string, string>)[zone] ?? '';
+  if (viewer === 'spectator' && zone.startsWith('hand:')) {
+    return zone === 'hand:0' ? t('motion.zone.player1Hand') : t('motion.zone.player2Hand');
+  }
+  if (zone.startsWith('hand:')) return zone === `hand:${viewer}` ? t('motion.zone.yourHand') : t('motion.zone.opponentsHand');
+  return ({ market: t('motion.zone.market'), discard: t('motion.discards'), deck: t('motion.zone.deck') } as Record<string, string>)[zone] ?? '';
 }
 
-export function describeMotion(step: MotionStep, viewer?: string): string {
+export function describeMotion(step: MotionStep, viewer?: string, t?: TFunction): string {
+  if (!t) return describeMotion(step, viewer, i18n.t.bind(i18n));
   if (step.kind === 'move') {
     const zone =
       step.to.zone === 'market'
-        ? 'the Market'
+        ? t('motion.zone.theMarket')
         : step.to.zone === 'discard'
-          ? 'Discards'
+          ? t('motion.discards')
           : step.to.zone.startsWith('hand:')
-            ? 'hand'
-            : 'the board';
+            ? t('motion.zone.hand')
+            : t('motion.zone.board');
     return `${step.to.card.name} → ${zone}`;
   }
   if (step.kind === 'rotate') return `${step.to.card.name} · ${step.to.card.rotation ?? 0}°`;
   const side =
-    step.target.startsWith('power:') && viewer ? (viewer === 'spectator' ? (step.target === 'power:0' ? 'Player 1’s ' : 'Player 2’s ') : step.target === `power:${viewer}` ? 'your ' : 'opponent’s ') : '';
+    step.target.startsWith('power:') && viewer
+      ? viewer === 'spectator'
+        ? step.target === 'power:0'
+          ? `${t('motion.zone.player1')} `
+          : `${t('motion.zone.player2')} `
+        : step.target === `power:${viewer}`
+          ? `${t('motion.zone.your')} `
+          : `${t('motion.zone.opponent')} `
+      : '';
   const score =
     step.before === undefined || step.after === undefined
       ? ''
       : ` · ${Math.max(0, step.before)} → ${Math.max(0, step.after)}`;
   if (step.kind === 'combat') {
-    const defenses = step.defense?.map((t) => `${t.label} ${t.amount} Defense`).join(' + ');
-    const attack = `${step.label} · ${step.attack ?? (step.amount ?? 0) + (step.blocked ?? 0)} damage`;
+    const defenses = step.defense?.map((guard) => `${cueLabel(t, guard)} ${t('motion.defenseAmount', { amount: guard.amount ?? 0 })}`).join(' + ');
+    const attack = `${cueLabel(t, step)} · ${t('motion.damage', { count: step.attack ?? (step.amount ?? 0) + (step.blocked ?? 0) })}`;
     const intercept = step.bypass
-      ? `${step.provider?.label ?? step.label} bypasses Defense`
+      ? t('motion.bypassesDefense', { label: step.provider ? cueLabel(t, step.provider) : cueLabel(t, step) })
       : step.blocked
-        ? `${defenses ? defenses + ' · ' : ''}${step.blocked} blocked`
+        ? `${defenses ? defenses + ' · ' : ''}${t('motion.blocked', { count: step.blocked })}`
         : '';
-    return [attack, intercept, step.amount ? `−${step.amount} ${side}Power${score}` : `Fully blocked${score}`]
+    return [
+      attack,
+      intercept,
+      step.amount ? `−${step.amount} ${side}${t('motion.power')}${score}` : `${t('motion.fullyBlocked')}${score}`,
+    ]
       .filter(Boolean)
       .join(' → ');
   }
   if (step.kind === 'power') {
-    const reason = step.triggeredBy ? ` (${step.triggeredBy.label} ${step.trigger ?? 'left play'})` : '';
-    return `${step.label}${reason} → ${(step.amount ?? 0) < 0 ? '−' : '+'}${Math.abs(step.amount ?? 0)} ${side}Power${score}`;
+    const reason = step.triggeredBy
+      ? ` (${cueLabel(t, step.triggeredBy)} ${step.triggerMessage ? localizeEngineMessage(t, step.triggerMessage) : t('motion.leftPlay')})`
+      : '';
+    return `${cueLabel(t, step)}${reason} → ${(step.amount ?? 0) < 0 ? '−' : '+'}${Math.abs(step.amount ?? 0)} ${side}${t('motion.power')}${score}`;
   }
-  const targets = step.targets?.map(describeTarget).join(' / ') ?? '';
-  const cards = step.targets?.map((t) => t.label).join(', ') ?? '';
+  const targets = step.targets?.map((target) => describeTarget(target, t)).join(' / ') ?? '';
+  const cards = step.targets?.map((target) => cueLabel(t, target)).join(', ') ?? '';
   const hand =
     viewer && step.targets?.[0]?.destination?.startsWith('hand:')
-      ? zoneName(step.targets[0].destination, viewer)
-      : 'hand';
+      ? zoneName(step.targets[0].destination, viewer, t)
+      : t('motion.zone.hand');
+  const label = cueLabel(t, step);
+  const reason = cueReason(t, step);
   switch (step.action) {
     case 'draw':
-      return `${step.reason ? step.label + ' · ' + step.reason + ' · ' : ''}${cards} · Market → ${hand}`;
+      return `${reason ? label + ' · ' + reason + ' · ' : ''}${cards} · ${t('motion.zone.market')} → ${hand}`;
     case 'play':
-      return `${step.label} → ${step.reason ?? 'the board'} · Played`;
+      return `${label} → ${reason ?? t('motion.zone.board')} · ${t('motion.detail.play')}`;
     case 'discard':
-      return `${step.label} · ${step.reason} → ${cards === step.label ? 'Discards' : cards + ' → Discards'}`;
+      return `${label} · ${reason} → ${cards === label ? t('motion.discards') : cards + ' → ' + t('motion.discards')}`;
     case 'reverse':
-      return `${step.label} ↶ ${targets}`;
+      return `${label} ↶ ${targets}`;
     case 'rotate':
-      return `${step.source === step.target ? '↷ ' + targets : step.label + ' ↷ ' + targets}${step.reason ? ' · ' + step.reason : ''}`;
+      return `${step.source === step.target ? '↷ ' + targets : label + ' ↷ ' + targets}${reason ? ' · ' + reason : ''}`;
     case 'status':
-      return `${step.label} · ${step.reason} → ${targets}`;
+      return `${label} · ${reason} → ${targets}`;
     case 'choose':
-      return `${step.label} · Choose a target → ${cards}`;
+      return `${label} · ${t('motion.detail.choose')} → ${cards}`;
     case 'skip':
-      return `${step.label} · Optional effect skipped`;
+      return `${label} · ${t('motion.optionalSkipped')}`;
     case 'bonus':
-      return `${step.label} → +1 action next turn`;
+      return `${label} → ${t('motion.detail.bonus')}`;
     case 'available':
-      return `+${step.targets?.[0]?.amount} action available this turn`;
+      return t('motion.actionAvailableTurn', { count: step.targets?.[0]?.amount ?? 0 });
     case 'free':
-      return `${step.label} → ${cards} · No action spent`;
+      return `${label} → ${cards} · ${t('motion.detail.free')}`;
     default:
-      return step.label;
+      return label;
   }
 }
 
@@ -176,18 +222,20 @@ export function describeBoardMotion(
   visible: (anchor: string) => boolean,
   preview?: string,
   shownTargets: readonly CueTarget[] = [],
+  t?: TFunction,
 ) {
-  const description = preview ?? describeMotion(step, viewer);
+  const translate = t ?? i18n.t.bind(i18n);
+  const description = preview ?? describeMotion(step, viewer, translate);
   if (step.kind === 'move' || step.kind === 'rotate') return description;
   const locations = new Set<string>();
   function locate(anchor: string, label: string, zone?: string) {
     if (!visible(anchor) && zone) {
-      const location = zoneName(zone, viewer);
+      const location = zoneName(zone, viewer, translate);
       if (location && location !== label) locations.add(`${label} · ${location}`);
     }
   }
-  locate(step.source, step.label, step.sourceZone);
+  locate(step.source, cueLabel(translate, step), step.sourceZone);
   const targets = preview === undefined ? [...(step.targets ?? []), ...(step.defense ?? [])] : shownTargets;
-  for (const t of targets) locate(t.anchor, t.label, t.zone);
+  for (const target of targets) locate(target.anchor, cueLabel(translate, target), target.zone);
   return locations.size ? `${description} (${[...locations].join(', ')})` : description;
 }

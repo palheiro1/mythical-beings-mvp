@@ -2,6 +2,7 @@ import { COMPETITIVE_CATALOG } from '@mythicalb/wisdom-duel-engine/competitive';
 import { gameReducer, initializeGame } from './state.js';
 import { createGameRandomState } from './random.js';
 import { isValidAction, type RuleValidationResult } from './rules.js';
+import type { EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
 import type { GameAction, GameState } from './types.js';
 import { GUIDED_TEAM, type TrainingMode } from '../utils/trainingMode.js';
 
@@ -11,11 +12,17 @@ export const BOT_ID = 'bot';
 export const BOT_TEAM = ['dudugera', 'lisovik', 'kappa'];
 export type GuideStep = 'welcome' | 'draw' | 'rotate' | 'watch' | 'summon' | 'end' | 'wait-for-strike' | 'strike' | 'complete' | 'handoff' | 'free';
 export type TrainingAction = Exclude<GameAction, { type: 'SET_GAME_STATE' | 'INITIALIZE_GAME' }>;
+/** App-owned guide/error messages become stable codes, translated at the UI boundary. */
+export type TrainingFeedbackCode = 'guideFollowLesson' | 'actionUnavailable';
+/** Engine validation reasons are structured `engine.error.*` messages, translated at the UI boundary. */
+export type TrainingFeedback =
+  | { kind: 'code'; code: TrainingFeedbackCode }
+  | { kind: 'engine'; message: EngineMessage };
 export interface TrainingSession {
   game: GameState;
   guide: GuideStep;
   selectedId: string | null;
-  feedback: string;
+  feedback: TrainingFeedback | null;
   rejected: boolean;
   humanActions: number;
   resigned: boolean;
@@ -48,10 +55,12 @@ export function createTrainingSession(team: string[], mode: TrainingMode, gameId
     }
   }
   return { game, guide: mode === 'guided' ? 'welcome' : 'free', selectedId: null,
-    feedback: '', rejected: false, humanActions: 0, resigned: false, tutorialCompleted: false };
+    feedback: null, rejected: false, humanActions: 0, resigned: false, tutorialCompleted: false };
 }
 
-export function validateTrainingAction(session: TrainingSession, action: TrainingAction): RuleValidationResult {
+export type TrainingValidation = RuleValidationResult & { guide?: boolean };
+
+export function validateTrainingAction(session: TrainingSession, action: TrainingAction): TrainingValidation {
   const validation = isValidAction(session.game, action);
   if (!validation.isValid) return validation;
   if (action.payload.playerId !== HUMAN_ID || session.guide === 'free' || action.type === 'RESOLVE_PENDING_EFFECT') return validation;
@@ -60,13 +69,14 @@ export function validateTrainingAction(session: TrainingSession, action: Trainin
     (session.guide === 'rotate' && action.type === 'ROTATE_CREATURE' && action.payload.creatureId === 'tarasca') ||
     (session.guide === 'summon' && action.type === 'SUMMON_KNOWLEDGE' && action.payload.creatureId === 'tarasca' && action.payload.knowledgeId === GUIDED_CARD_ID) ||
     (session.guide === 'end' && action.type === 'END_TURN');
-  return allowed ? validation : { isValid: false, reason: 'Follow the highlighted lesson action, or skip the tutorial to practise freely.' };
+  // The lesson gate's message is app-owned: it returns a code the UI translates.
+  return allowed ? validation : { isValid: false, guide: true };
 }
 
 export function trainingSessionReducer(session: TrainingSession, event: TrainingEvent): TrainingSession {
   if (event.type === 'end-guided-turn') {
     const pending = session.game.pendingEffect;
-    if (session.guide !== 'end' || !pending?.optional || pending.sourceKnowledgeName !== 'Tulpar') return session;
+    if (session.guide !== 'end' || !pending?.optional || pending.promptMessage?.id !== 'engine.pending.tulpar_creature_rotate') return session;
     const skipped = trainingSessionReducer(session, { type: 'play', action: { type: 'RESOLVE_PENDING_EFFECT',
       payload: { playerId: HUMAN_ID, resolution: { effectId: pending.id, skip: true } } } });
     if (skipped.game.turn !== session.game.turn || skipped.game.pendingEffect || skipped.rejected) return skipped;
@@ -77,22 +87,26 @@ export function trainingSessionReducer(session: TrainingSession, event: Training
   }
   if (event.type === 'start-guide') return session.guide === 'welcome' ? { ...session, guide: 'draw' } : session;
   if (event.type === 'show-bonus') return session.guide === 'strike' ? { ...session, guide: 'complete', tutorialCompleted: true } : session;
-  if (event.type === 'skip-guide') return { ...session, guide: 'handoff', selectedId: null, feedback: '', rejected: false };
-  if (event.type === 'continue') return { ...session, guide: 'free', feedback: '', rejected: false };
+  if (event.type === 'skip-guide') return { ...session, guide: 'handoff', selectedId: null, feedback: null, rejected: false };
+  if (event.type === 'continue') return { ...session, guide: 'free', feedback: null, rejected: false };
   if (event.type === 'select') {
     const card = session.game.players[0].hand.find(item => item.instanceId === event.instanceId);
     if (event.instanceId && !card) return session;
     if (session.guide !== 'free' && event.instanceId && !(session.guide === 'summon' && card?.id === GUIDED_CARD_ID)) return session;
-    return { ...session, selectedId: session.selectedId === event.instanceId ? null : event.instanceId, feedback: '', rejected: false };
+    return { ...session, selectedId: session.selectedId === event.instanceId ? null : event.instanceId, feedback: null, rejected: false };
   }
   if (session.game.phase === 'gameOver') return session;
   if (event.type === 'resign') return { ...session, resigned: true, selectedId: null,
     game: { ...session.game, winner: BOT_ID, phase: 'gameOver', pendingEffect: null, presentationCues: [],
-      log: [...session.game.log, 'You conceded the practice match.'] } };
+      log: [...session.game.log, '@training.resigned'] } };
 
   if (event.type !== 'play') return session;
   const validation = validateTrainingAction(session, event.action);
-  if (!validation.isValid) return { ...session, feedback: validation.reason || 'That action is not available.', rejected: true };
+  if (!validation.isValid) return { ...session,
+    feedback: validation.guide ? { kind: 'code', code: 'guideFollowLesson' }
+      : validation.reason ? { kind: 'engine', message: validation.reason }
+        : { kind: 'code', code: 'actionUnavailable' },
+    rejected: true };
   const game = gameReducer({ ...session.game, presentationCues: [] }, event.action);
   if (!game || game === session.game) return session;
   const human = event.action.payload.playerId === HUMAN_ID;
@@ -114,7 +128,7 @@ export function trainingSessionReducer(session: TrainingSession, event: Training
     }
   }
   const clearSelection = human && ['SUMMON_KNOWLEDGE', 'DRAW_KNOWLEDGE', 'END_TURN'].includes(event.action.type);
-  return { ...session, game, guide, firstStrike, rejected: false, feedback: '',
+  return { ...session, game, guide, firstStrike, rejected: false, feedback: null,
     selectedId: clearSelection ? null : session.selectedId,
     humanActions: session.humanActions + (human && event.action.type !== 'END_TURN' ? 1 : 0),
   };

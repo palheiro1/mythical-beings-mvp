@@ -3,6 +3,7 @@ import { Knowledge } from '../../game/types.js';
 import Card from '../Card.js'; // Adjust path if needed
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
 import { RefreshCw } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { StatusBadge } from '../ui/index.js';
 import { cn } from '../ui/cn.js';
 
@@ -22,10 +23,11 @@ const MarketColumn: React.FC<MarketColumnProps> = ({
     onDrawKnowledge
 }) => {
     const registry = useCardRegistry();
+    const { t } = useTranslation();
     return (
         <div className="surface-obsidian flex h-full min-h-[300px] flex-col gap-3 overflow-hidden rounded-xl border px-2 py-3 xl:min-h-0">
             <div className="flex w-full items-center justify-between px-1">
-                <StatusBadge tone="blue">Market</StatusBadge>
+                <StatusBadge tone="blue">{t('tray.market')}</StatusBadge>
                 <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-xs text-slate-300">
                     <RefreshCw className="h-3 w-3" aria-hidden />
                     {marketCards.length}

@@ -1,5 +1,6 @@
 import { describeMotion } from '../utils/trainingMotion.js';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import {
   advanceMatch,
@@ -10,16 +11,17 @@ import {
 } from '@mythicalb/wisdom-duel-engine';
 import { formatMatchEvent } from '../utils/gameHistory.js';
 import { useAuth } from '../hooks/useAuth.js';
-import { competitive, competitiveError } from '../services/competitiveService.js';
+import { competitive, competitiveErrorCode, competitiveErrorKey, type CompetitiveErrorCode } from '../services/competitiveService.js';
 import { PageShell, Panel } from '../components/ui/index.js';
 import CardFaceByImage from '../components/CardFaceByImage.js';
 
 export default function CompetitiveReplay() {
+  const { t } = useTranslation();
   const { matchId = '' } = useParams(),
     { user } = useAuth();
   const [frames, setFrames] = useState<CompetitiveSnapshot[]>([]),
     [index, setIndex] = useState(0),
-    [error, setError] = useState('');
+    [error, setError] = useState<CompetitiveErrorCode | ''>('');
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -51,7 +53,7 @@ export default function CompetitiveReplay() {
           setIndex(0);
         }
       } catch (e) {
-        if (live) setError(competitiveError(e));
+        if (live) setError(competitiveErrorCode(e));
       }
     })();
     return () => {
@@ -70,15 +72,15 @@ export default function CompetitiveReplay() {
   return (
     <PageShell contentClassName="space-y-6">
       <Link className="text-cyan-200" to={`/duel/${matchId}`}>
-        ← Back to result
+        {t('replay.back')}
       </Link>
-      <h1 className="text-4xl font-bold">Full replay</h1>
-      <p>This replay uses the original game engine version and the events recorded during the duel.</p>
+      <h1 className="text-4xl font-bold">{t('replay.title')}</h1>
+      <p>{t('replay.intro')}</p>
       {frames.length ? (
         <label className="block">
-          Event {index} of {frames.length - 1}
+          {t('replay.eventOf', { index, total: frames.length - 1 })}
           <input
-            aria-label="Replay event"
+            aria-label={t('replay.eventAria')}
             className="mt-3 w-full"
             type="range"
             min="0"
@@ -88,12 +90,12 @@ export default function CompetitiveReplay() {
           />
         </label>
       ) : (
-        <p>Loading replay events…</p>
+        <p>{t('replay.loading')}</p>
       )}
       {projection?.players.map((player) => (
         <Panel className="space-y-3 p-5" key={player.id}>
           <h2 className="text-2xl font-bold">
-            {player.id === user?.id ? 'You' : 'Opponent'} · {player.power} Power
+            {player.id === user?.id ? t('game.you') : t('replay.opponent')} · {player.power} {t('game.power')}
           </h2>
           <div className="flex gap-4 overflow-x-auto">
             {player.creatures.map((c) => (
@@ -103,25 +105,25 @@ export default function CompetitiveReplay() {
                   <CardFaceByImage
                     card={player.field.find((f) => f.creatureId === c.id)!.knowledge!}
                     src={player.field.find((f) => f.creatureId === c.id)!.knowledge!.image}
-                    alt="Knowledge card in play"
+                    alt={t('replay.knowledgeAlt')}
                   />
                 ) : null}
               </div>
             ))}
           </div>
-          <p>Cards in hand · {player.hand.count}</p>
+          <p>{t('replay.cardsInHand', { count: player.hand.count })}</p>
         </Panel>
       ))}
-      {projection?.events.at(-1)?.cues?.map((cue, i) => <p key={i}>{describeMotion(cue,user?.id)}</p>)}
+      {projection?.events.at(-1)?.cues?.map((cue, i) => <p key={i}>{describeMotion(cue, user?.id, t)}</p>)}
       {frame ? (
         <p>
-          Turn {frame.state.turn} · {formatMatchEvent(frame.events[frame.events.length - 1]?.type)}
+          {t('replay.turnLine', { turn: frame.state.turn, event: formatMatchEvent(frame.events[frame.events.length - 1]?.type, t) })}
           {frame.outcome ? ` · ${frame.outcome.reason}` : ''}
         </p>
       ) : null}
       {error ? (
         <p role="alert" className="text-red-200">
-          {error}
+          {t(competitiveErrorKey(error))}
         </p>
       ) : null}
     </PageShell>

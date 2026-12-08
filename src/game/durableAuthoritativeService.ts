@@ -10,6 +10,7 @@ import {
   validateGameCommandEnvelope,
 } from './protocol.js';
 import { buildGameProjection, type GameProjection } from './projections.js';
+import { engineMessageText, type EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
 
 export interface DurableAuthoritativeCommandServiceOptions {
   /** Must be explicitly true. Deployment configuration remains default-off. */
@@ -29,14 +30,19 @@ export type DurableProjectionReadResult =
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/**
+ * Rejections carry a structured `engine.error.*` reason; the English `message` is
+ * the engine's fallback rendering of that ID, kept for pre-migration consumers.
+ */
 const rejected = (
   code: Extract<GameCommandResult, { status: 'rejected' }>['code'],
-  message: string,
+  error: EngineMessage,
   extras: Partial<Extract<GameCommandResult<GameProjection>, { status: 'rejected' }>> = {},
 ): Extract<GameCommandResult<GameProjection>, { status: 'rejected' }> => ({
   status: 'rejected',
   code,
-  message,
+  message: engineMessageText(error),
+  error,
   ...extras,
 });
 
@@ -105,9 +111,9 @@ export class DurableAuthoritativeCommandService {
     input: unknown,
   ): Promise<GameCommandResult<GameProjection>> {
     if (!this.enabled) {
-      return rejected('multiplayer_disabled', 'Multiplayer is not available in this release.');
+      return rejected('multiplayer_disabled', { id: 'engine.error.multiplayer_disabled' });
     }
-    if (!actorId) return rejected('unauthorized', 'Authentication is required.');
+    if (!actorId) return rejected('unauthorized', { id: 'engine.error.authentication_required' });
 
     const validation = validateGameCommandEnvelope(input);
     if (!validation.valid) return rejected('invalid_command', validation.reason);
@@ -118,7 +124,7 @@ export class DurableAuthoritativeCommandService {
       const fingerprint = await computeCommandEnvelopeFingerprint(envelope);
       const context = await this.persistence.loadExecutionContext(envelope.matchId, envelope.commandId);
       if (!context) {
-        return rejected('match_not_playable', 'The match is not available.', {
+        return rejected('match_not_playable', { id: 'engine.error.match_not_available' }, {
           commandId: envelope.commandId,
         });
       }
@@ -129,7 +135,7 @@ export class DurableAuthoritativeCommandService {
           context.acceptedCommand.actorId !== actorId
           || context.acceptedCommand.envelopeFingerprint !== fingerprint
         ) {
-          return rejected('invalid_command', 'commandId was already used for a different command.', {
+          return rejected('invalid_command', { id: 'engine.error.command_id_reused' }, {
             commandId: envelope.commandId,
           });
         }
@@ -137,7 +143,7 @@ export class DurableAuthoritativeCommandService {
       }
 
       if (!context.match.state.players.some((player) => player.id === actorId)) {
-        return rejected('not_participant', 'The authenticated user is not a match participant.', {
+        return rejected('not_participant', { id: 'engine.error.not_a_participant' }, {
           commandId: envelope.commandId,
         });
       }
@@ -205,7 +211,7 @@ export class DurableAuthoritativeCommandService {
 
       return this.mapCommitResult(commitResult, envelope.commandId);
     } catch {
-      return rejected('internal_error', 'The command could not be committed safely.', {
+      return rejected('internal_error', { id: 'engine.error.internal_error' }, {
         commandId: envelope.commandId,
         currentVersion: loadedVersion,
       });
@@ -222,17 +228,17 @@ export class DurableAuthoritativeCommandService {
       case 'duplicate':
         return { ...result.result, status: 'duplicate' };
       case 'command_collision':
-        return rejected('invalid_command', 'commandId was already used for a different command.', {
+        return rejected('invalid_command', { id: 'engine.error.command_id_reused' }, {
           commandId,
         });
       case 'match_missing':
-        return rejected('match_not_playable', 'The match is not available.', { commandId });
+        return rejected('match_not_playable', { id: 'engine.error.match_not_available' }, { commandId });
       case 'not_participant':
-        return rejected('not_participant', 'The authenticated user is not a match participant.', {
+        return rejected('not_participant', { id: 'engine.error.not_a_participant' }, {
           commandId,
         });
       case 'version_conflict':
-        return rejected('version_conflict', 'The match has changed. Refresh before choosing another action.', {
+        return rejected('version_conflict', { id: 'engine.error.version_conflict' }, {
           commandId,
           currentVersion: result.currentVersion,
           projection: result.projection,

@@ -81,7 +81,7 @@ describe('guided practice uses the real game engine', () => {
     s = summon(s);
     expect(s.selectedId).toBe(before.selectedId);
     expect(s.game).toBe(before.game);
-    expect(s.feedback).toMatch(/Wisdom/);
+    expect(s.feedback).toMatchObject({ kind: 'engine' });
     expect(s.rejected).toBe(true);
   });
   it('allows replacing a knowledge and retains the conservation of card instances', () => {
@@ -106,9 +106,9 @@ describe('guided practice uses the real game engine', () => {
     s.game.players[0].hand = [card];
     s.game.players[1].field[0].knowledge = { ...knowledgeData.find(c => c.id === 'aquatic3'), instanceId: 'hurricane' } as Knowledge;
     const action: TrainingAction = { type: 'SUMMON_KNOWLEDGE', payload: { playerId: HUMAN_ID, creatureId: 'tarasca', instanceId: card.instanceId!, knowledgeId: card.id } };
-    expect(validateTrainingAction(s, action).reason).toMatch(/Hurricane/);
+    expect(validateTrainingAction(s, action).reason?.id).toBe('engine.error.slot_blocked_by_hurricane');
     s.game.pendingEffect = { id:'choice', type:'chooseMarketDraw', playerId:HUMAN_ID, sourcePlayerId:HUMAN_ID, prompt:'Choose a card', choices:[] };
-    expect(validateTrainingAction(s, { type:'END_TURN', payload:{playerId:HUMAN_ID} }).reason).toMatch(/pending/);
+    expect(validateTrainingAction(s, { type:'END_TURN', payload:{playerId:HUMAN_ID} }).reason?.id).toBe('engine.error.pending_effect_must_resolve_first');
   });
   it('continues a skipped lesson without resetting the board or declaring a win', () => {
     let s = reduce(start(), { type:'start-guide' }); s = draw(s);

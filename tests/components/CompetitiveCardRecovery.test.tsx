@@ -33,9 +33,9 @@ vi.mock('../../src/hooks/useCompetitiveMatch.js', () => ({
     sending: false,
   }),
 }));
-vi.mock('../../src/services/competitiveService.js', () => ({
+vi.mock('../../src/services/competitiveService.js', async (loadOriginal) => ({
+  ...await loadOriginal<typeof import('../../src/services/competitiveService.js')>(),
   competitive: {},
-  competitiveError: (error: Error) => error.message,
   competitiveWalletConfig: () => mocks.config,
   formatGem: () => '1',
 }));
@@ -57,10 +57,10 @@ describe('deferred card recovery', () => {
     mocks.read.mockResolvedValue([{ cardId: '4', amount: '2' }]);
     mocks.claim.mockResolvedValue('0xsubmitted');
     page();
-    fireEvent.click(screen.getByRole('button', { name: 'Verificar cartas por receber' }));
-    const recipient = await screen.findByLabelText(/Carteira para receber as cartas/);
+    fireEvent.click(screen.getByRole('button', { name: 'Check cards still to receive' }));
+    const recipient = await screen.findByLabelText(/Wallet to receive the cards/);
     fireEvent.change(recipient, { target: { value: '0x0000000000000000000000000000000000000002' } });
-    fireEvent.click(screen.getByRole('button', { name: /Levantar uma cópia da carta 4/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Withdraw a copy of card 4/ }));
     await waitFor(() =>
       expect(mocks.claim).toHaveBeenCalledWith(
         mocks.config,
@@ -69,14 +69,14 @@ describe('deferred card recovery', () => {
       ),
     );
     expect(mocks.read).toHaveBeenCalledWith(mocks.config, 'match');
-    expect(await screen.findByText(/Levantamento enviado: 0xsubmitted/)).toBeInTheDocument();
+    expect(await screen.findByText(/Withdrawal submitted: 0xsubmitted/)).toBeInTheDocument();
   });
   it('does not offer a withdrawal when no credits remain', async () => {
     mocks.read.mockResolvedValue([]);
     page();
-    fireEvent.click(screen.getByRole('button', { name: 'Verificar cartas por receber' }));
-    expect(await screen.findByText('Não tens cartas pendentes neste duelo.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Levantar uma cópia/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Check cards still to receive' }));
+    expect(await screen.findByText('You have no pending cards in this duel.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Withdraw a copy/ })).not.toBeInTheDocument();
     expect(mocks.claim).not.toHaveBeenCalled();
   });
 });

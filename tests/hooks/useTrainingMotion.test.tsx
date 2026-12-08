@@ -78,7 +78,7 @@ afterEach(() => { delete (HTMLElement.prototype as Partial<HTMLElement>).animate
 describe('training animation lifecycle', () => {
   it('plays a partial block before damage, at the matching visible impacts', async () => {
     const { before, after } = hit(2, 3);
-    after.presentationCues![0].label = 'Earthquake';
+    after.presentationCues![0].cardId = 'terrestrial3';
     const view = render(<StrictMode><Board game={before} /></StrictMode>);
     const layer = view.getByTestId('layer');
     expect(sound.play).not.toHaveBeenCalled();

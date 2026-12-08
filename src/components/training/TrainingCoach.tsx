@@ -1,32 +1,20 @@
 import { ArrowRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { GuideGlowTarget } from '../../hooks/useGuideGlow.js';
 import { GUIDED_CARD_ID, type GuideStep, type TrainingSession } from '../../game/trainingSession.js';
 import { getDisplayCardById } from '../../utils/cardCatalog.js';
 import { getCardArtClass, getCardPresentation, type DisplayCard } from '../../utils/digitalCards.js';
 import CardArtwork from '../CardArtwork.js';
 
-const firstCard = getDisplayCardById(GUIDED_CARD_ID);
-if (!firstCard) throw new Error('The guided lesson card is missing from the catalog.');
-const first = getCardPresentation(firstCard);
-
-const steps: Record<Exclude<GuideStep, 'free'>, { title: string; text: string; progress: number }> = {
-  // Fallback only: guided lessons dispatch 'start-guide' from the introduction, so 'welcome' is unreachable in practice.
-  welcome: { title: 'Your first duel', text: 'Your three Creatures share 20 Power. Reduce the bot’s Power to zero to win. Each Creature can hold one Knowledge card.', progress: 0 },
-  draw: { title: 'Draw Lepidoptera', text: `Lepidoptera is an ${first.typeLabel}. Choose Draw in the Market to spend your first action.`, progress: 1 },
-  rotate: { title: 'Rotate Tarasca', text: `Lepidoptera requires ${first.value} Wisdom. Choose Rotate under Tarasca to prepare it for your next turn.`, progress: 2 },
-  watch: { title: 'The bot takes its turn', text: 'You used both actions. Now the bot goes through its Knowledge Phase, then chooses its actions.', progress: 3 },
-  summon: { title: 'Select Lepidoptera', text: `Select the Ally in your hand. Lepidoptera requires ${first.value} Wisdom and Tarasca has 2.`, progress: 4 },
-  end: { title: 'End your turn', text: `${first.description} Choose End Turn to see Lepidoptera act during your next Knowledge Phase.`, progress: 5 },
-  'wait-for-strike': { title: 'Watch the bot’s Power', text: 'Lepidoptera acts automatically during your Knowledge Phase.', progress: 5 },
-  strike: { title: 'Lepidoptera strikes', text: 'In your Knowledge Phase, the Ally acts automatically and rotates. Your Action Phase comes next.', progress: 6 },
-  complete: { title: 'Tulpar’s bonus', text: 'When you play an Air Knowledge card, Tulpar lets you rotate one of your Creatures for free. Continue to play on with a 30-second turn clock.', progress: 6 },
-  handoff: { title: 'Ready to play on?', text: 'Keep this team and board. You’ll have 30 seconds per turn.', progress: 0 },
-};
+// Engine-owned card names stay literal English until the Phase 4 engine-text boundary.
+const creatureName = 'Tarasca';
+const bonusName = 'Tulpar';
 
 function MoveFigure({ card, label, from, to }: {
   card: DisplayCard; label: string; from: string | number; to: string | number;
 }) {
-  return <div className="lesson-move" role="img" aria-label={`${label}, from ${from} to ${to}`}>
+  const { t } = useTranslation();
+  return <div className="lesson-move" role="img" aria-label={t('lesson.coach.moveAria', { label, from, to })}>
     <span aria-hidden="true" className={`lesson-move-art dc-art-window ${getCardArtClass(card)}`}>
       <CardArtwork src={card.image} alt="" className="dc-art-source" sizes="60px" />
     </span>
@@ -38,27 +26,28 @@ function MoveFigure({ card, label, from, to }: {
 }
 
 function MoveIllustration({ session }: { session: TrainingSession }) {
+  const { t } = useTranslation();
   const { game, guide, firstStrike } = session;
   const player = game.players[0];
   switch (guide) {
     case 'draw': {
       const card = game.market.find(item => item.id === GUIDED_CARD_ID);
-      return card && <MoveFigure card={card} label="Draw" from="Market" to="Hand" />;
+      return card && <MoveFigure card={card} label={t('cards.draw')} from={t('lesson.words.market')} to={t('lesson.words.hand')} />;
     }
     case 'rotate': {
       const card = player.creatures.find(item => item.id === 'tarasca');
       if (!card) return null;
-      const { value, cycle, step } = getCardPresentation(card);
+      const { value, cycle, step } = getCardPresentation(card, undefined, t);
       const next = cycle[step + 1];
-      return next && <MoveFigure card={card} label="Tarasca’s Wisdom" from={value} to={next.value} />;
+      return next && <MoveFigure card={card} label={t('lesson.coach.creatureWisdom', { creature: creatureName })} from={value} to={next.value} />;
     }
     case 'summon': {
       const card = player.hand.find(item => item.id === GUIDED_CARD_ID);
-      return card && <MoveFigure card={card} label="Play" from="Hand" to="Tarasca" />;
+      return card && <MoveFigure card={card} label={t('lesson.words.play')} from={t('lesson.words.hand')} to={creatureName} />;
     }
     case 'strike': {
       const card = player.field.find(slot => slot.knowledge?.id === GUIDED_CARD_ID)?.knowledge;
-      return card && firstStrike && <MoveFigure card={card} label="Bot Power" from={firstStrike.before} to={firstStrike.after} />;
+      return card && firstStrike && <MoveFigure card={card} label={t('lesson.coach.botPower')} from={firstStrike.before} to={firstStrike.after} />;
     }
     default: return null;
   }
@@ -77,32 +66,54 @@ interface CoachProps {
 }
 
 export default function TrainingCoach({ session, direct, lessonBonus, glow, onStart, onSkip, onShowBonus, onContinue }: CoachProps) {
+  const { t } = useTranslation();
   const { guide: step, firstStrike } = session;
   if (step === 'free') return null;
+  const firstCard = getDisplayCardById(GUIDED_CARD_ID);
+  if (!firstCard) throw new Error('The guided lesson card is missing from the catalog.');
+  const first = getCardPresentation(firstCard, undefined, t);
+  const cardName = firstCard.name;
+  // Lesson steps resolve their translated copy at render time so a language switch
+  // mid-lesson updates every title and instruction.
+  const steps: Record<Exclude<GuideStep, 'free'>, { title: string; text: string; progress: number }> = {
+    // Fallback only: guided lessons dispatch 'start-guide' from the introduction, so 'welcome' is unreachable in practice.
+    welcome: { title: t('lesson.coach.welcomeTitle'), text: t('lesson.coach.welcomeText'), progress: 0 },
+    draw: { title: t('lesson.coach.drawTitle', { card: cardName }), text: t('lesson.coach.drawText', { card: cardName, typeLabel: first.typeLabel, draw: t('cards.draw') }), progress: 1 },
+    rotate: { title: t('lesson.coach.rotateTitle', { creature: creatureName }), text: t('lesson.coach.rotateText', { card: cardName, value: first.value, rotate: t('board.rotate'), creature: creatureName }), progress: 2 },
+    watch: { title: t('lesson.coach.watchTitle'), text: t('lesson.coach.watchText'), progress: 3 },
+    summon: { title: t('lesson.coach.summonTitle', { card: cardName }), text: t('lesson.coach.summonText', { ally: t('cards.ally'), card: cardName, value: first.value, creature: creatureName }), progress: 4 },
+    end: { title: t('lesson.coach.endTitle'), text: t('lesson.coach.endText', { description: first.description, endTurn: t('history.endTurn'), card: cardName }), progress: 5 },
+    'wait-for-strike': { title: t('lesson.coach.waitForStrikeTitle'), text: t('lesson.coach.waitForStrikeText', { card: cardName }), progress: 5 },
+    strike: { title: t('lesson.coach.strikeTitle', { card: cardName }), text: t('lesson.coach.strikeText', { ally: t('cards.ally') }), progress: 6 },
+    complete: { title: t('lesson.coach.completeTitle', { bonus: bonusName }), text: t('lesson.coach.completeText', { element: t('cards.element.air'), bonus: bonusName }), progress: 6 },
+    handoff: { title: t('lesson.coach.handoffTitle'), text: t('lesson.coach.handoffText'), progress: 0 },
+  };
   const content = steps[step];
   let title = content.title;
   let text = content.text;
-  if (direct && step === 'draw') text = `Tap the marked ${first.typeLabel} in the Market. This uses your first action.`;
-  if (direct && step === 'rotate') text = `Tap Tarasca to rotate it. Lepidoptera requires ${first.value} Wisdom.`;
-  if (direct && step === 'summon') text = `Select the Ally in your hand. Lepidoptera requires ${first.value} Wisdom. Tarasca has 2.`;
+  if (direct && step === 'draw') text = t('lesson.coach.drawDirect', { typeLabel: first.typeLabel });
+  if (direct && step === 'rotate') text = t('lesson.coach.rotateDirect', { creature: creatureName, card: cardName, value: first.value });
+  if (direct && step === 'summon') text = t('lesson.coach.summonDirect', { ally: t('cards.ally'), card: cardName, value: first.value, creature: creatureName });
   if (step === 'summon' && session.selectedId) {
-    title = 'Play Lepidoptera on Tarasca';
-    text = direct ? 'Tap Tarasca to play the Ally for one action. Tarasca keeps its Wisdom.' : 'Choose Play here under Tarasca. Playing the Ally uses one action. Tarasca keeps its Wisdom.';
+    title = t('lesson.coach.summonSelectedTitle', { card: cardName, creature: creatureName });
+    text = direct
+      ? t('lesson.coach.summonSelectedDirect', { creature: creatureName, ally: t('cards.ally') })
+      : t('lesson.coach.summonSelected', { play: t('lesson.words.play'), creature: creatureName, ally: t('cards.ally') });
   }
-  if (step === 'end' && lessonBonus) text = `${first.description} Choose End Turn to skip Tulpar’s optional rotation and see Lepidoptera act next turn.`;
-  if (step === 'strike' && firstStrike) text = `In your Knowledge Phase, Lepidoptera dealt ${firstStrike.damage} damage and rotated. Your Action Phase starts now.`;
+  if (step === 'end' && lessonBonus) text = t('lesson.coach.endBonusText', { description: first.description, endTurn: t('history.endTurn'), bonus: bonusName, card: cardName });
+  if (step === 'strike' && firstStrike) text = t('lesson.coach.strikeDamageText', { card: cardName, damage: firstStrike.damage });
   const finished = step === 'complete' || step === 'handoff';
-  return <aside className={glow === 'coach' ? 'wd-coach wd-coach-highlight' : 'wd-coach'} data-step={step} aria-label="Guided lesson">
+  return <aside className={glow === 'coach' ? 'wd-coach wd-coach-highlight' : 'wd-coach'} data-step={step} aria-label={t('lesson.coach.ariaLabel')}>
     <div className="wd-coach-copy lesson-coach-copy" aria-live="polite" aria-atomic="true">
       <div className="lesson-instruction"><h2 tabIndex={-1}>{title}</h2><p>{text}</p></div>
       <MoveIllustration session={session} />
     </div>
     <div className="wd-coach-controls">
-      {step === 'welcome' && <button className="wd-button wd-button-primary" onClick={onStart}>Start learning <ArrowRight size={16} /></button>}
-      {step === 'strike' && <button className={`wd-button wd-button-primary ${glow === 'bonus' ? 'wd-guide-glow' : ''}`} data-guide-target="bonus" onClick={onShowBonus}>See Tulpar’s bonus <ArrowRight size={16} /></button>}
-      {finished && <button className={`wd-button wd-button-primary ${glow === 'continue' ? 'wd-guide-glow' : ''}`} data-guide-target="continue" onClick={onContinue}>Continue Practice <ArrowRight size={16} /></button>}
-      {!finished && step !== 'welcome' && step !== 'strike' && <span className="wd-lesson-progress" aria-label={`Step ${content.progress} of 6`}>{content.progress}/6</span>}
-      {!finished && step !== 'strike' && <button className="wd-text-button" onClick={onSkip}>Skip tutorial</button>}
+      {step === 'welcome' && <button className="wd-button wd-button-primary" onClick={onStart}>{t('lesson.coach.startLearning')} <ArrowRight size={16} /></button>}
+      {step === 'strike' && <button className={`wd-button wd-button-primary ${glow === 'bonus' ? 'wd-guide-glow' : ''}`} data-guide-target="bonus" onClick={onShowBonus}>{t('lesson.coach.seeBonus', { bonus: bonusName })} <ArrowRight size={16} /></button>}
+      {finished && <button className={`wd-button wd-button-primary ${glow === 'continue' ? 'wd-guide-glow' : ''}`} data-guide-target="continue" onClick={onContinue}>{t('lesson.coach.continuePractice')} <ArrowRight size={16} /></button>}
+      {!finished && step !== 'welcome' && step !== 'strike' && <span className="wd-lesson-progress" aria-label={t('lesson.coach.stepAria', { step: content.progress, total: 6 })}>{t('lesson.coach.progress', { step: content.progress, total: 6 })}</span>}
+      {!finished && step !== 'strike' && <button className="wd-text-button" onClick={onSkip}>{t('lesson.words.skipTutorial')}</button>}
     </div>
   </aside>;
 }

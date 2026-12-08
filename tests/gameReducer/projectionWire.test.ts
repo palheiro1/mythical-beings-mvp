@@ -53,6 +53,54 @@ describe('game projection v1 wire guard', () => {
     expect(isGameProjectionWire(value)).toBe(false);
   });
 
+  it('accepts the structured engine fields added by the message migration', () => {
+    const value = validProjection();
+    // Structured fields are additive: a server running the structured-message engine
+    // sends them beside the English compat fields, and the guard must let them through.
+    value.logMessages = value.log.map(() => ({ id: 'engine.log.turn_started', params: { turn: 1 } }));
+    value.pendingEffect = {
+      id: 'choice-1',
+      type: 'chooseOpponentKnowledgeDiscard',
+      prompt: 'Pele: choose an opposing Knowledge card with a lower Wisdom requirement than Owl.',
+      promptMessage: { id: 'engine.pending.pele_discard_lower_wisdom', params: { creatureId: 'pele', knowledgeId: 'aerial3' } },
+      optional: false,
+      choices: [
+        { key: 'choice-1', kind: 'knowledge', label: 'Owl', cardId: 'aerial3' },
+        { key: 'choice-2', kind: 'hand', label: 'Hidden card 1' },
+        { key: 'choice-3', kind: 'creature', label: 'Tarasca', creatureId: 'tarasca' },
+      ],
+    } as never;
+    expect(isGameProjectionWire(value)).toBe(true);
+  });
+
+  it('rejects malformed structured engine fields', () => {
+    const withPendingEffect = (patch: Record<string, unknown>) => {
+      const value = validProjection();
+      value.pendingEffect = {
+        id: 'choice-1',
+        type: 'chooseMarketDraw',
+        prompt: 'Delphinidae: choose one Market card to draw.',
+        optional: false,
+        choices: [],
+        ...patch,
+      } as never;
+      return value;
+    };
+    // Messages are IDs plus scalar params: display text, nesting and extra fields are refused.
+    expect(isGameProjectionWire(withPendingEffect({ promptMessage: { id: 'Choose a card' } }))).toBe(false);
+    expect(isGameProjectionWire(withPendingEffect({ promptMessage: { id: 'engine.pending.market_draw', params: { knowledgeId: { name: 'Owl' } } } }))).toBe(false);
+    expect(isGameProjectionWire(withPendingEffect({ promptMessage: { id: 'engine.pending.market_draw', text: 'x' } }))).toBe(false);
+    expect(isGameProjectionWire(withPendingEffect({
+      choices: [{ key: 'choice-1', kind: 'market', label: 'Owl', cardId: { id: 'aerial3' } }],
+    }))).toBe(false);
+    expect(isGameProjectionWire({ ...validProjection(), logMessages: [{ id: 'engine.log.turn_started' }, 'prose'] })).toBe(false);
+    // The structured log is appended alongside the English log, so it can never be longer.
+    const shortLog = validProjection();
+    shortLog.log = ['only entry'];
+    shortLog.logMessages = [{ id: 'engine.log.turn_started' }, { id: 'engine.log.turn_started' }];
+    expect(isGameProjectionWire(shortLog)).toBe(false);
+  });
+
   it('rejects invalid versions, participant identity, and commitments', () => {
     expect(isGameProjectionWire({ ...validProjection(), stateVersion: -1 })).toBe(false);
     expect(isGameProjectionWire({ ...validProjection(), currentPlayerId: 'outsider' })).toBe(false);

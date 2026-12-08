@@ -98,6 +98,7 @@ describe('in-memory authoritative command executor', () => {
       status: 'rejected',
       code: 'multiplayer_disabled',
       message: 'Multiplayer is not available in this release.',
+      error: { id: 'engine.error.multiplayer_disabled' },
     });
   });
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { choiceTargets, type CueTarget } from '../../game/presentation.js';
 import { snapshotBoard } from '../../utils/duelMotionPlayer.js';
 import type { DuelView } from '../../utils/trainingMotion.js';
@@ -55,6 +56,7 @@ interface Props {
 }
 
 export default function DuelTargetChoices({ view, board, className, children }: Props) {
+  const { t } = useTranslation();
   const options = useRef<HTMLDivElement>(null);
   const shaft = useRef<SVGPathElement>(null);
   const tip = useId();
@@ -104,7 +106,7 @@ export default function DuelTargetChoices({ view, board, className, children }: 
       el.dataset.choiceEligible = '';
       const label = el.getAttribute('aria-label'),
         disabled = el.getAttribute('aria-disabled');
-      const aimLabel = `Choose ${layout.targets[index].label}`;
+      const aimLabel = t('table.chooseTarget', { target: layout.targets[index].label });
       if (el instanceof HTMLButtonElement) {
         el.setAttribute('aria-label', aimLabel);
         el.removeAttribute('aria-disabled');
@@ -134,7 +136,7 @@ export default function DuelTargetChoices({ view, board, className, children }: 
       eligible.forEach((restore) => restore());
       surfaces.forEach((el) => handlers.forEach(([type, fn]) => el.removeEventListener(type, fn, true)));
     };
-  }, [board, decision, layout]);
+  }, [board, decision, layout, t]);
 
   useLayoutEffect(() => {
     if (!target || !layout || !aim) return;

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { Flag, HeartPulse, Swords } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { GameState } from '../../game/types.js';
 import { updateGameState, recordGameOutcomeAndUpdateStats, ProfileInfo } from '../../utils/supabase.js';
 import { useCardRegistry } from '../../hooks/useCardRegistry.js';
@@ -34,6 +35,7 @@ const TopBar: React.FC<TopBarProps> = ({
   onResign,
 }) => {
   const registry = useCardRegistry();
+  const { t } = useTranslation();
   const p1Ref = useRef<HTMLSpanElement | null>(null);
   const p2Ref = useRef<HTMLSpanElement | null>(null);
 
@@ -83,11 +85,11 @@ const TopBar: React.FC<TopBarProps> = ({
           />
         ) : null}
         <div className="flex flex-col min-w-0">
-          <span className="text-xs uppercase tracking-normal text-white/60">Player 1</span>
-          <span className="max-w-[52vw] truncate text-sm font-bold sm:max-w-[160px]">{player1Profile.username || 'Player 1'}</span>
+          <span className="text-xs uppercase tracking-normal text-white/60">{t('tray.playerN', { index: 1 })}</span>
+          <span className="max-w-[52vw] truncate text-sm font-bold sm:max-w-[160px]">{player1Profile.username || t('tray.playerN', { index: 1 })}</span>
           <span ref={p1Ref} className="mt-1 inline-flex items-center gap-1 rounded-md bg-cyan-500/10 px-2 py-0.5 text-xs font-bold text-cyan-200">
             <HeartPulse className="h-3.5 w-3.5" aria-hidden />
-            Power: {player1Power}
+            {t('table.powerValue', { value: player1Power })}
           </span>
         </div>
       </div>
@@ -97,11 +99,11 @@ const TopBar: React.FC<TopBarProps> = ({
         <div className="flex items-center justify-center gap-2">
           <Swords className="h-4 w-4 text-amber-200" aria-hidden />
           <div className="font-display text-xl font-black uppercase tracking-normal text-slate-50">
-            Turn {turn}
+            {t('game.turn', { turn })}
           </div>
         </div>
         <StatusBadge tone={phase === 'action' ? 'violet' : phase === 'knowledge' ? 'blue' : phase === 'gameOver' ? 'red' : 'amber'} className="mt-1">
-          {phase === 'gameOver' ? 'GAME OVER' : `${phase.toUpperCase()} PHASE`}
+          {phase === 'gameOver' ? t('table.gameOver') : t('table.phaseBadge', { phase: phase.toUpperCase() })}
         </StatusBadge>
         <div className="mt-1 hidden justify-center sm:flex">
           <img src="/logos/logo-header-dark.webp" alt="Wisdom Duel" width="520" height="388" className="h-5 w-auto opacity-70" />
@@ -111,11 +113,11 @@ const TopBar: React.FC<TopBarProps> = ({
       {/* Right: Player 2 + Resign */}
       <div className={cn(playerBlockClass, 'order-3 justify-end md:ml-auto')}>
         <div className="flex flex-col items-end text-right min-w-0">
-          <span className="text-xs uppercase tracking-normal text-white/60">Player 2</span>
-          <span className="max-w-[52vw] truncate text-sm font-bold sm:max-w-[160px]">{player2Profile.username || 'Player 2'}</span>
+          <span className="text-xs uppercase tracking-normal text-white/60">{t('tray.playerN', { index: 2 })}</span>
+          <span className="max-w-[52vw] truncate text-sm font-bold sm:max-w-[160px]">{player2Profile.username || t('tray.playerN', { index: 2 })}</span>
           <span ref={p2Ref} className="mt-1 inline-flex items-center gap-1 rounded-md bg-red-500/10 px-2 py-0.5 text-xs font-bold text-red-200">
             <HeartPulse className="h-3.5 w-3.5" aria-hidden />
-            Power: {player2Power}
+            {t('table.powerValue', { value: player2Power })}
           </span>
         </div>
         {player2Profile.avatar_url ? (
@@ -131,11 +133,11 @@ const TopBar: React.FC<TopBarProps> = ({
           <button
             onClick={handleResign}
             className="ml-2 inline-flex items-center gap-2 rounded-lg border border-red-300/35 bg-red-500/15 px-2 py-2 text-xs font-bold uppercase tracking-normal text-red-100 transition hover:bg-red-500/25 active:scale-[0.98] sm:px-3"
-            title="Resign and concede the match"
-            aria-label="Resign and concede the match"
+            title={t('table.resignAria')}
+            aria-label={t('table.resignAria')}
           >
             <Flag className="h-4 w-4" aria-hidden />
-            <span className="hidden sm:inline">Resign</span>
+            <span className="hidden sm:inline">{t('table.resign')}</span>
           </button>
         )}
       </div>

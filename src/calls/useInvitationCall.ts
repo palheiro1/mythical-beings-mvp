@@ -3,13 +3,30 @@ import { changeCall, type CallAction, type CallGrant } from '../services/invitat
 import { BroadcastPublisher } from './BroadcastMedia.js';
 import { DuelPeer, devicesOff, type Devices } from './DuelPeer.js';
 
+/** Stable notice codes emitted by the call machinery; translated with `call.*` at the UI boundary. */
+export type CallNotice =
+  | 'callTimedOut'
+  | 'invitationEnded'
+  | 'joinFailed'
+  | 'confirmFailed'
+  | 'declineFailed'
+  | 'broadcastDisconnected'
+  | 'cameraUnavailable'
+  | 'microphoneUnavailable'
+  | 'connectionLost'
+  | 'connectFailed'
+  | 'serviceUnavailable'
+  | 'relayRenewFailed'
+  | 'relayConnectFailed'
+  | 'peerLeft';
+
 export interface CallView {
   grant: CallGrant | null;
   choices: Devices;
   remoteDevices: Devices;
   stream: MediaStream | null;
   phase: 'idle' | 'waiting' | 'connecting' | 'connected';
-  notice: string;
+  notice: CallNotice | '';
 }
 
 export class InvitationCall {
@@ -41,7 +58,7 @@ export class InvitationCall {
 
   private poll = () => {
     if (this.consent && Date.now() - this.lastConfirmed > 30000) {
-      this.leave('The call timed out. You can start a new call.');
+      this.leave('callTimedOut');
       return;
     }
     if (!this.polling) void this.sync('state');
@@ -60,7 +77,7 @@ export class InvitationCall {
         if (this.disposed) return;
         if (action === 'state' && !grant && !this.view.grant) clearInterval(this.timer);
         const ended = this.consent && (!grant || this.consent !== grant.epoch);
-        if (ended) this.reset('The invitation or call has ended.');
+        if (ended) this.reset('invitationEnded');
         this.update({ grant });
         if (this.consent && grant?.mine && grant.peer) {
           this.lastConfirmed = Date.now();
@@ -69,12 +86,12 @@ export class InvitationCall {
           this.lastConfirmed = Date.now();
           this.update({ phase: 'waiting' });
         } else if (action === 'accept' && this.consent) {
-          this.reset('Could not join this call. Try again.');
+          this.reset('joinFailed');
         }
       } catch {
         if (this.disposed) return;
-        if (action === 'accept') this.leave('Could not confirm your invitation. Try again.');
-        else if (action === 'decline') this.update({ notice: 'Could not decline the invitation. Try again.' });
+        if (action === 'accept') this.leave('confirmFailed');
+        else if (action === 'decline') this.update({ notice: 'declineFailed' });
       }
     }).finally(() => { if (action === 'state') this.polling = false; });
     return this.queue;
@@ -95,7 +112,7 @@ export class InvitationCall {
     this.update({ phase: 'connecting', notice: '' });
     if (grant.audience) {
       this.publisher = new BroadcastPublisher({ matchId: this.matchId, clientId: this.clientId, epoch: grant.epoch },
-        () => this.leave('The public broadcast disconnected. Start a new call to try again.'));
+        () => this.leave('broadcastDisconnected'));
     }
     this.peer = new DuelPeer(this.matchId, this.clientId, grant, this.view.choices, {
       broadcast: (tracks, ice) => this.publisher?.update(tracks, ice),
@@ -104,7 +121,7 @@ export class InvitationCall {
       devices: remoteDevices => this.update({ remoteDevices }),
       denied: kind => this.update({
         choices: { ...this.view.choices, [kind]: false },
-        notice: (kind === 'video' ? 'Camera' : 'Microphone') + ' unavailable. Check your browser permissions.',
+        notice: kind === 'video' ? 'cameraUnavailable' : 'microphoneUnavailable',
       }),
       ended: notice => this.leave(notice),
     });
@@ -116,7 +133,7 @@ export class InvitationCall {
     void this.peer?.setDevice(kind, enabled);
   };
 
-  private reset(notice: string) {
+  private reset(notice: CallNotice | '') {
     this.consent = null;
     this.publisher?.close();
     this.publisher = undefined;
@@ -125,7 +142,7 @@ export class InvitationCall {
     this.update({ stream: null, remoteDevices: devicesOff(), choices: devicesOff(), phase: 'idle', notice });
   }
 
-  leave = (notice = '') => {
+  leave = (notice: CallNotice | '' = '') => {
     const epoch = this.consent;
     this.reset(notice);
     if (epoch) void this.sync('leave', epoch);

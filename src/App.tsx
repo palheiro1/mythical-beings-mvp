@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { analytics } from './analytics/productAnalytics.js';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider.js';
@@ -7,6 +8,7 @@ import Home from './pages/Home.js';
 import ProtectedRoute from './components/ProtectedRoute.js';
 import NavBar from './components/NavBar.js';
 import { SpinnerEmblem } from './components/ui/index.js';
+import { useDocumentMetadata } from './i18n/useDocumentMetadata.js';
 import { CASUAL_DUELS_ENABLED, PVP_ENABLED, WEEKLY_CHALLENGE_ENABLED } from './config/release.js';
 import { duelLobbyPath } from './game/duelInvitation.js';
 
@@ -44,19 +46,21 @@ function WagerEntry() {
 }
 
 function AppContent() {
+  const { t } = useTranslation();
+  useDocumentMetadata();
   useEffect(() => { analytics().setPage(location.pathname, false); }, []);
   return (
     <Router>
       <RouteScrollReset />
       <a href="#main-content" className="sr-only fixed left-3 top-3 z-[100] rounded-lg bg-amber-300 px-4 py-3 font-bold text-slate-950 focus:not-sr-only">
-        Skip to main content
+        {t('common.skipToContent')}
       </a>
       <NavBar />
       <main id="main-content" tabIndex={-1}>
         <Suspense
           fallback={
             <div className="arena-page grid min-h-[calc(100vh-var(--navbar-height))] place-items-center p-6 text-white">
-              <SpinnerEmblem label="Loading arena..." />
+              <SpinnerEmblem label={t('common.loadingArena')} />
             </div>
           }
         >

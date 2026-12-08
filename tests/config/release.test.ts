@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   assertPvpEnabled,
   PVP_DISABLED_CODE,
-  PVP_DISABLED_MESSAGE,
+  PVP_DISABLED_KEY,
   PVP_ENABLED,
   PvpDisabledError,
   TRAINING_PREVIEW_ENABLED,
@@ -57,8 +57,8 @@ describe('release mode', () => {
     expect(TRAINING_PREVIEW_ENABLED).toBe(true);
   });
 
-  it('blocks multiplayer service calls with a stable machine-readable error', () => {
-    expect(assertPvpEnabled).toThrow(PVP_DISABLED_MESSAGE);
+  it('blocks multiplayer service calls with a stable machine-readable error', async () => {
+    expect(assertPvpEnabled).toThrow(PvpDisabledError);
 
     try {
       assertPvpEnabled();
@@ -66,5 +66,12 @@ describe('release mode', () => {
       expect(error).toBeInstanceOf(PvpDisabledError);
       expect((error as PvpDisabledError).code).toBe(PVP_DISABLED_CODE);
     }
+
+    // The user-facing copy lives in the catalogs, keyed by the exported release keys.
+    const { i18n } = await import('../../src/i18n/i18n.js');
+    const { en } = await import('../../src/i18n/locales/en.js');
+    expect(PVP_DISABLED_KEY).toBe('release.pvpDisabled');
+    expect(en.release.pvpDisabled.length).toBeGreaterThan(0);
+    expect(i18n.t(PVP_DISABLED_KEY)).toBeTruthy();
   });
 });

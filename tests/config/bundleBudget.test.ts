@@ -11,7 +11,7 @@ import {
 const rootFile = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 const withinBudget: BundleMeasurements = {
-  initialJavaScriptGzipBytes: 110 * 1024,
+  initialJavaScriptGzipBytes: 134 * 1024,
   largestJavaScriptChunkGzipBytes: 80 * 1024,
   initialCssGzipBytes: 20 * 1024,
   initialJavaScriptFiles: 1,
@@ -21,9 +21,22 @@ const withinBudget: BundleMeasurements = {
 describe('bundle budget', () => {
   it('keeps an explicit initial-load baseline', () => {
     expect(bundleBudgets).toEqual({
-      initialJavaScriptGzipBytes: 110 * 1024,
+      // Raised for the i18n runtime: see the rationale in bundle-budget-policy.mjs.
+      // Phase 3 step 30a raised 134 → 140 KiB for the remaining extraction catalog growth.
+      // Phase 3 step 30b raised 140 → 150 KiB for the lesson prose (measured 141.51 KiB).
+      // Phase 3 step 32c raised 150 → 155 KiB for the five large competitive-tree pages
+      // (measured 151.40 KiB).
+      // Phase 5 re-tightened 155 → 154 KiB: measured 153.15 KiB at the final gate.
+      // Engine i18n migration raised 154 → 156 KiB: measured 154.05 KiB after adding
+      // the structured engine-message catalog sections (engine.error/pending/cue.*).
+      // Match-log localization raised 156 → 157 KiB: measured 156.10 KiB after adding
+      // the engine.log.* catalog section (93 IDs × 4 locales) and the structured log
+      // renderer replacing the English regex rewrites.
+      initialJavaScriptGzipBytes: 157 * 1024,
       largestJavaScriptChunkGzipBytes: 80 * 1024,
-      initialCssGzipBytes: 20 * 1024,
+      // Raised from 20 KiB in Phase 1 for the language selector styles (measured 20.09 KiB).
+      // Phase 5 re-tightened 20.5 → 20.25 KiB (measured 20.09 KiB at the final gate).
+      initialCssGzipBytes: 20.25 * 1024,
     });
     expect(evaluateBundleMeasurements(withinBudget)).toEqual([]);
   });

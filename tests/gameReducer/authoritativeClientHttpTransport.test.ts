@@ -166,6 +166,31 @@ describe('authoritative client HTTP transport', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('carries the structured engine reason of a rejection through', async () => {
+    const error = { id: 'engine.error.no_actions_left' };
+    const { transport } = createTransport({
+      fetchMock: vi.fn(async () => jsonResponse({
+        status: 'rejected',
+        code: 'rule_violation',
+        message: 'No actions left this turn.',
+        error,
+        requestId: '6f1c2b7e-0000-4000-8000-000000000001',
+      }, 409)),
+    });
+    await expect(transport.sendCommand(command)).resolves.toMatchObject({ status: 'rejected', code: 'rule_violation', error });
+    // A malformed structured reason is an invalid response, not a silently dropped field.
+    const malformed = createTransport({
+      fetchMock: vi.fn(async () => jsonResponse({
+        status: 'rejected',
+        code: 'rule_violation',
+        message: 'No actions left this turn.',
+        error: { id: 'No actions left this turn.' },
+        requestId: '6f1c2b7e-0000-4000-8000-000000000001',
+      }, 409)),
+    }).transport;
+    await expect(malformed.sendCommand(command)).resolves.toMatchObject({ status: 'rejected', code: 'invalid_response' });
+  });
+
   it('normalizes 401, 429, and 504 without exposing request IDs', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({

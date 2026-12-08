@@ -1,5 +1,6 @@
 import React, { AnchorHTMLAttributes, ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useState } from 'react';
 import { Check, Clipboard, LoaderCircle, RefreshCw } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { cn } from './cn.js';
 
 type Tone = 'default' | 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'muted';
@@ -182,6 +183,7 @@ export function CopyChip({
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const { t } = useTranslation();
 
   const handleCopy = async () => {
     try {
@@ -198,8 +200,8 @@ export function CopyChip({
       type="button"
       onClick={handleCopy}
       className={cn('inline-flex items-center gap-2 rounded-lg border border-violet-300/25 bg-violet-500/10 px-3 py-2 text-left font-mono text-sm text-violet-100 transition hover:border-violet-200/50 hover:bg-violet-500/15', className)}
-      aria-label={`Copy ${label || 'value'}`}
-      title={`Copy ${value}`}
+      aria-label={t('table.copyAria', { label: label || t('table.copyValueFallback') })}
+      title={t('table.copyTitle', { value })}
     >
       {label && <span className="font-sans text-[10px] font-bold uppercase tracking-normal text-violet-200/70">{label}</span>}
       <span className="truncate">{value}</span>
@@ -229,11 +231,11 @@ export function EmptyState({
 }
 
 export function ErrorRecoveryPanel({
-  title = 'Something went wrong',
+  title,
   message,
   onRetry,
   onBack,
-  backLabel = 'Back',
+  backLabel,
 }: {
   title?: string;
   message: ReactNode;
@@ -241,14 +243,15 @@ export function ErrorRecoveryPanel({
   onBack?: () => void;
   backLabel?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <Panel className="mx-auto max-w-xl p-6 text-center" glow>
-      <StatusBadge tone="red">Error</StatusBadge>
-      <h2 className="mt-4 font-display text-3xl text-slate-100">{title}</h2>
+      <StatusBadge tone="red">{t('table.error')}</StatusBadge>
+      <h2 className="mt-4 font-display text-3xl text-slate-100">{title ?? t('table.somethingWrong')}</h2>
       <p className="mt-3 text-sm text-slate-300">{message}</p>
       <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-        {onBack && <ArenaButton type="button" variant="ghost" onClick={onBack}>{backLabel}</ArenaButton>}
-        {onRetry && <ArenaButton type="button" variant="secondary" icon={<RefreshCw className="h-4 w-4" aria-hidden />} onClick={onRetry}>Retry</ArenaButton>}
+        {onBack && <ArenaButton type="button" variant="ghost" onClick={onBack}>{backLabel ?? t('table.back')}</ArenaButton>}
+        {onRetry && <ArenaButton type="button" variant="secondary" icon={<RefreshCw className="h-4 w-4" aria-hidden />} onClick={onRetry}>{t('table.retry')}</ArenaButton>}
       </div>
     </Panel>
   );

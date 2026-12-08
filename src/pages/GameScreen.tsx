@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
-import { useGameInitialization } from '../hooks/useGameInitialization.js';
+import { useGameInitialization, type GameInitErrorCode } from '../hooks/useGameInitialization.js';
 import { useGameActions } from '../hooks/useGameActions.js';
 import { useTurnTimer } from '../hooks/useTurnTimer.js'; // Import the timer hook
 import { PlayerState } from '../game/types.js';
@@ -43,12 +44,19 @@ const fallbackProfile = (id: string, label: string): ProfileInfo => ({
   avatar_url: null,
 });
 
+/** Raw backend/error messages stay strings; known local failures use a stable
+ * key translated at render (same pattern as `WaitingScreen`). */
+type SettlementRetryNotice = Omit<CompetitionSettlementNotice, 'error'> & {
+  error?: string | { key: 'gameScreen.settlementFailed' };
+};
+
 const GameScreen: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { user, loading: authLoading } = useAuth();
   const currentPlayerId = user?.id;
   const idLoading = authLoading;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<GameInitErrorCode | null>(null);
 
   const [gameState, dispatch, gameLoading, gameId] = useGameInitialization(currentPlayerId || null, setError);
 
@@ -61,7 +69,7 @@ const GameScreen: React.FC = () => {
     upstreamLoading: gameLoading,
   });
   const [selectedKnowledgeId, setSelectedKnowledgeId] = useState<string | null>(null);
-  const [settlementRetry, setSettlementRetry] = useState<CompetitionSettlementNotice | null>(null);
+  const [settlementRetry, setSettlementRetry] = useState<SettlementRetryNotice | null>(null);
   const [settlementRetrying, setSettlementRetrying] = useState(false);
 
   const {
@@ -157,7 +165,7 @@ const GameScreen: React.FC = () => {
   const playerTwoPower = gameState?.players[1]?.power ?? 0;
   const playerOneId = gameState?.players[0]?.id;
   const playerTwoId = gameState?.players[1]?.id;
-  const gameLog = gameState?.log;
+  const gameLogMessages = gameState?.logMessages;
   const fieldPlayers = gameState?.players;
 
   // Damage floater: watch power changes (must run every render to keep hook order stable)
@@ -173,7 +181,7 @@ const GameScreen: React.FC = () => {
       prevPowersRef.current,
       current,
       [playerOneId, playerTwoId],
-      gameLog ?? [],
+      gameLogMessages,
     );
     if (detected) {
       const rect = registry.getRect(`power:${detected.playerIndex}`);
@@ -192,7 +200,7 @@ const GameScreen: React.FC = () => {
     prevPowersRef.current = current;
   }, [
     damageGameId,
-    gameLog,
+    gameLogMessages,
     playerOneId,
     playerOnePower,
     playerTwoId,
@@ -227,8 +235,8 @@ const GameScreen: React.FC = () => {
 
   // Knowledge-phase attack movement: damage floaters come only from observed power deltas.
   useEffect(() => {
-    if (!damageGameId || !fieldPlayers || !gameLog) return;
-    const newIdx = gameLog.length - 1;
+    if (!damageGameId || !fieldPlayers || !gameLogMessages) return;
+    const newIdx = gameLogMessages.length - 1;
     if (previousLogGameIdRef.current !== damageGameId) {
       previousLogGameIdRef.current = damageGameId;
       lastLogIndexRef.current = newIdx;
@@ -236,7 +244,7 @@ const GameScreen: React.FC = () => {
     }
     if (newIdx < 0 || newIdx === lastLogIndexRef.current) return;
     lastLogIndexRef.current = newIdx;
-    const attack = findAttackMoveSource(gameLog[newIdx], fieldPlayers);
+    const attack = findAttackMoveSource(gameLogMessages[newIdx], fieldPlayers);
     if (!attack) return;
     const fromId = `table:${attack.attackerInstanceId}`;
     const targetAnchor = `power:${attack.targetPlayerIndex}`;
@@ -248,44 +256,44 @@ const GameScreen: React.FC = () => {
         image: attack.image,
       });
     }
-  }, [damageGameId, fieldPlayers, gameLog, registry]);
+  }, [damageGameId, fieldPlayers, gameLogMessages, registry]);
 
   if (authLoading || idLoading || gameLoading || profilesLoading) {
     console.log(`[Render] Showing Loading Game... (auth: ${authLoading}, id: ${idLoading}, game: ${gameLoading}, profiles: ${profilesLoading})`);
-    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center"><SpinnerEmblem label="Loading game..." /></div>;
+    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center"><SpinnerEmblem label={t('gameScreen.loading')} /></div>;
   }
 
   if (error) {
-    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4"><ErrorRecoveryPanel message={error} onBack={() => navigate('/lobby')} backLabel="Back to Lobby" /></div>;
+    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4"><ErrorRecoveryPanel message={t(`gameInit.${error}`)} onBack={() => navigate('/lobby')} backLabel={t('gameInit.page.back')} /></div>;
   }
 
   if (!gameState) {
     console.warn('[Render] Loading flags false, but game state is null. Error should be displayed.');
-    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4"><ErrorRecoveryPanel message="Failed to load game state." onBack={() => navigate('/lobby')} backLabel="Back to Lobby" /></div>;
+    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4"><ErrorRecoveryPanel message={t('gameScreen.loadFailed')} onBack={() => navigate('/lobby')} backLabel={t('gameInit.page.back')} /></div>;
   }
 
   if (gameState.players.length < 2) {
     console.warn('[Render] Game state loaded, but players array is invalid.', gameState);
-    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4"><ErrorRecoveryPanel message="Invalid game data received." onBack={() => navigate('/lobby')} backLabel="Back to Lobby" /></div>;
+    return <div className="arena-page flex h-[calc(100vh-var(--navbar-height))] items-center justify-center px-4"><ErrorRecoveryPanel message={t('gameScreen.invalidData')} onBack={() => navigate('/lobby')} backLabel={t('gameInit.page.back')} /></div>;
   }
 
   const player1ProfileId = gameState.players[0]?.id || 'player-1';
   const player2ProfileId = gameState.players[1]?.id || 'player-2';
-  const player1Profile = playerProfiles[player1ProfileId] || fallbackProfile(player1ProfileId, 'Player 1');
-  const player2Profile = playerProfiles[player2ProfileId] || fallbackProfile(player2ProfileId, 'Player 2');
-  const player1Label = getPlayerDisplayName({ name: player1Profile.display_name || player1Profile.username, fallback: 'Player 1' });
-  const player2Label = getPlayerDisplayName({ name: player2Profile.display_name || player2Profile.username, fallback: 'Player 2' });
+  const player1Profile = playerProfiles[player1ProfileId] || fallbackProfile(player1ProfileId, t('common.player1'));
+  const player2Profile = playerProfiles[player2ProfileId] || fallbackProfile(player2ProfileId, t('common.player2'));
+  const player1Label = getPlayerDisplayName({ name: player1Profile.display_name || player1Profile.username, fallback: t('common.player1'), t });
+  const player2Label = getPlayerDisplayName({ name: player2Profile.display_name || player2Profile.username, fallback: t('common.player2'), t });
   const playerProfileLabel = viewerPlayerIndex === 0 ? player1Label : player2Label;
   const opponentProfileLabel = viewerOpponentIndex === 0 ? player1Label : player2Label;
   const playerLabelsById: Record<string, string> = {
     [player1ProfileId]: player1Label,
     [player2ProfileId]: player2Label,
   };
-  const winnerLabel = gameState.winner ? playerLabelsById[gameState.winner] || getPlayerDisplayName({ id: gameState.winner, fallback: 'Player' }) : null;
+  const winnerLabel = gameState.winner ? playerLabelsById[gameState.winner] || getPlayerDisplayName({ id: gameState.winner, fallback: t('common.player'), t }) : null;
   const currentActorId = gameState.players[gameState.currentPlayerIndex]?.id;
   const currentActorLabel = currentActorId ? playerLabelsById[currentActorId] || null : null;
-  const topBarPlayer1Profile = !isSpectator && playerIndex === 0 ? { ...player1Profile, username: 'You' } : player1Profile;
-  const topBarPlayer2Profile = !isSpectator && playerIndex === 1 ? { ...player2Profile, username: 'You' } : player2Profile;
+  const topBarPlayer1Profile = !isSpectator && playerIndex === 0 ? { ...player1Profile, username: t('game.you') } : player1Profile;
+  const topBarPlayer2Profile = !isSpectator && playerIndex === 1 ? { ...player2Profile, username: t('game.you') } : player2Profile;
 
   const handleMarketClick = (knowledgeId: string) => {
     if (isSpectator) return;
@@ -351,8 +359,11 @@ const GameScreen: React.FC = () => {
     try {
       await retryCompetitionSettlement(gameId);
       setSettlementRetry(null);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Competitive GEM settlement failed.';
+    } catch (err) {
+      // Known failures keep a stable key translated at render; raw backend/error
+      // messages pass through as diagnostics (same pattern as `WaitingScreen`).
+      const message: string | { key: 'gameScreen.settlementFailed' } =
+        err instanceof Error && err.message ? err.message : { key: 'gameScreen.settlementFailed' };
       setSettlementRetry({
         sessionId: gameId,
         status: 'failed',
@@ -421,11 +432,11 @@ const GameScreen: React.FC = () => {
       {settlementRetry && !isSpectator && (
         <div className="state-relic flex shrink-0 flex-col gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <StatusBadge tone="amber">Settlement pending</StatusBadge>
+            <StatusBadge tone="amber">{t('gameScreen.settlementPending')}</StatusBadge>
             <p className="mt-2 text-slate-200">
-              Competitive GEM settlement was not submitted. Retry from this browser to release escrow funds.
+              {t('gameScreen.settlementNotice')}
             </p>
-            {settlementRetry.error && <p className="mt-1 truncate text-xs text-amber-100/75">{settlementRetry.error}</p>}
+            {settlementRetry.error && <p className="mt-1 truncate text-xs text-amber-100/75">{typeof settlementRetry.error === 'string' ? settlementRetry.error : t(settlementRetry.error.key)}</p>}
           </div>
           <ArenaButton
             type="button"
@@ -435,7 +446,7 @@ const GameScreen: React.FC = () => {
             icon={<RefreshCw className="h-4 w-4" aria-hidden />}
             onClick={() => void handleRetrySettlement()}
           >
-            Retry settlement
+            {t('gameScreen.settlementRetry')}
           </ArenaButton>
         </div>
       )}
@@ -452,11 +463,11 @@ const GameScreen: React.FC = () => {
               selectedKnowledgeId={selectedKnowledgeId}
               onHandCardClick={handleHandClick}
               isSpectator={isSpectator}
-              currentPlayerLabel={isSpectator ? `${playerProfileLabel} Hand` : 'Your Hand'}
-              opponentPlayerLabel={isSpectator ? `${opponentProfileLabel} Hand` : 'Opponent'}
+              currentPlayerLabel={isSpectator ? t('gameScreen.playerHand', { name: playerProfileLabel }) : t('table.yourHand')}
+              opponentPlayerLabel={isSpectator ? t('gameScreen.playerHand', { name: opponentProfileLabel }) : t('table.opponent')}
             />
           ) : (
-            <div className="w-full h-full bg-black/20 rounded-lg flex items-center justify-center text-gray-500">Waiting for player data...</div>
+            <div className="w-full h-full bg-black/20 rounded-lg flex items-center justify-center text-gray-500">{t('gameScreen.waitingPlayerData')}</div>
           )}
         </div>
 
@@ -473,7 +484,7 @@ const GameScreen: React.FC = () => {
               onRotateCreature={handleCreatureClick}
             />
           ) : (
-            <div className="w-full h-full bg-black/20 rounded-lg flex items-center justify-center text-gray-500">Waiting for player data...</div>
+            <div className="w-full h-full bg-black/20 rounded-lg flex items-center justify-center text-gray-500">{t('gameScreen.waitingPlayerData')}</div>
           )}
         </div>
 
@@ -483,6 +494,7 @@ const GameScreen: React.FC = () => {
       isMyTurn={isMyTurn && !gameState.pendingEffect}
       phase={mapPhaseForTableArea(gameState.phase)}
       logs={gameState.log}
+      logMessages={gameState.logMessages}
       playerLabels={playerLabelsById}
       onDrawKnowledge={handleMarketClick}
     />

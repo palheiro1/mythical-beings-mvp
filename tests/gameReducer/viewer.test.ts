@@ -6,7 +6,7 @@ import {
   findRemovedFieldKnowledge,
   getViewerPlayerIndex,
   isViewerTurn,
-  parseDamageLogLine,
+  parseDamageLogMessage,
   parseRecentDefenseFromLogs,
 } from '../../src/game/viewer.js';
 import { createInitialTestState } from '../utils/testHelpers.js';
@@ -53,34 +53,48 @@ describe('game viewer selectors', () => {
     expect(isViewerTurn(state, 'player-two')).toBe(false);
   });
 
-  it('parses only the newest ten relevant defense log entries', () => {
-    const old = 'player-one deals something to target-player. Defense: 99 bypassed';
-    const logs = [old, ...Array.from({ length: 10 }, (_, index) => `unrelated ${index}`)];
-    expect(parseRecentDefenseFromLogs(logs, 'target-player')).toEqual({});
+  it('reads only the newest ten relevant structured defense log entries', () => {
+    const old = { id: 'engine.log.effect_damage_defense_bypassed', params: { knowledgeId: 'aerial1', amount: 9, targetId: 'target-player', base: 10, defense: 99 } };
+    const messages = [old, ...Array.from({ length: 10 }, () => ({ id: 'engine.log.turn_started' }))];
+    expect(parseRecentDefenseFromLogs(messages, 'target-player')).toEqual({});
 
-    logs.push('player-one deals 4 damage to target-player. Defense: 3 bypassed');
-    expect(parseRecentDefenseFromLogs(logs, 'target-player')).toEqual({
+    messages.push({
+      id: 'engine.log.effect_damage_defense_bypassed',
+      params: { knowledgeId: 'aerial1', amount: 4, targetId: 'target-player', base: 10, defense: 3 },
+    });
+    expect(parseRecentDefenseFromLogs(messages, 'target-player')).toEqual({
       blocked: 3,
       bypass: true,
     });
-    expect(parseRecentDefenseFromLogs(logs, 'another-player')).toEqual({});
-    expect(parseRecentDefenseFromLogs(logs, '')).toEqual({});
+    expect(parseRecentDefenseFromLogs(messages, 'another-player')).toEqual({});
+    expect(parseRecentDefenseFromLogs(messages, '')).toEqual({});
+    expect(parseRecentDefenseFromLogs(undefined, 'target-player')).toEqual({});
+  });
+
+  it('stops the defense scan at the newest damage entry, defense-bearing or not', () => {
+    const messages = [
+      { id: 'engine.log.effect_damage_defense', params: { knowledgeId: 'aerial1', amount: 4, targetId: 'target-player', base: 10, defense: 3 } },
+      // A newer plain damage entry against the same target has no defense: the scan
+      // stops there, exactly as the old prose scan did.
+      { id: 'engine.log.effect_damage', params: { knowledgeId: 'aerial1', amount: 2, targetId: 'target-player', base: 2 } },
+    ];
+    expect(parseRecentDefenseFromLogs(messages, 'target-player')).toEqual({});
   });
 
   it('detects a power decrease once and ignores unchanged or increased power', () => {
     const playerIds: [string, string] = ['player-one', 'player-two'];
-    expect(detectPowerDamage(null, { p0: 20, p1: 20 }, playerIds, [])).toBeNull();
+    expect(detectPowerDamage(null, { p0: 20, p1: 20 }, playerIds, undefined)).toBeNull();
     expect(detectPowerDamage(
       { p0: 20, p1: 20 },
       { p0: 20, p1: 21 },
       playerIds,
-      [],
+      undefined,
     )).toBeNull();
     expect(detectPowerDamage(
       { p0: 20, p1: 20 },
       { p0: 20, p1: 16 },
       playerIds,
-      ['player-one deals 4 damage to player-two. Defense: 2'],
+      [{ id: 'engine.log.effect_damage_defense', params: { knowledgeId: 'aerial1', amount: 4, targetId: 'player-two', base: 10, defense: 2 } }],
     )).toEqual({ playerIndex: 1, damage: 4, blocked: 2 });
   });
 
@@ -89,7 +103,7 @@ describe('game viewer selectors', () => {
       { p0: 20, p1: 20 },
       { p0: 18, p1: 15 },
       ['player-one', 'player-two'],
-      [],
+      undefined,
     )).toEqual({ playerIndex: 0, damage: 2 });
   });
 
@@ -141,15 +155,16 @@ describe('game viewer selectors', () => {
     });
   });
 
-  it('parses a positive damage log only when the target is a UUID', () => {
+  it('reads a positive damage message only when the target is a UUID', () => {
     const target = '018f2f9a-4e1c-7b8a-8f2c-0242ac120004';
-    expect(parseDamageLogLine(`Aerial deals 4 damage to ${target}.`)).toEqual({
+    expect(parseDamageLogMessage({ id: 'engine.log.effect_damage', params: { knowledgeId: 'aerial1', amount: 4, targetId: target, base: 4 } })).toEqual({
       amount: 4,
       targetPlayerId: target,
     });
-    expect(parseDamageLogLine('Aerial deals 4 damage to player-two.')).toBeNull();
-    expect(parseDamageLogLine(`Aerial deals 0 damage to ${target}.`)).toBeNull();
-    expect(parseDamageLogLine('unrelated log')).toBeNull();
+    expect(parseDamageLogMessage({ id: 'engine.log.effect_damage', params: { knowledgeId: 'aerial1', amount: 4, targetId: 'player-two', base: 4 } })).toBeNull();
+    expect(parseDamageLogMessage({ id: 'engine.log.effect_damage_zero', params: { knowledgeId: 'aerial1', amount: 0, targetId: target, base: 4, defense: 2 } })).toBeNull();
+    expect(parseDamageLogMessage({ id: 'engine.log.turn_started' })).toBeNull();
+    expect(parseDamageLogMessage(undefined)).toBeNull();
   });
 
   it('selects the first field card opposite the damaged player', () => {
@@ -160,7 +175,7 @@ describe('game viewer selectors', () => {
     state.players[0].field[0].knowledge = attacker;
 
     expect(findAttackMoveSource(
-      `Aerial deals 4 damage to ${state.players[1].id}.`,
+      { id: 'engine.log.effect_damage', params: { knowledgeId: 'aerial1', amount: 4, targetId: state.players[1].id, base: 4 } },
       state.players,
     )).toEqual({
       attackerInstanceId: 'attacker-card',
@@ -174,11 +189,11 @@ describe('game viewer selectors', () => {
     state.players[0].id = '018f2f9a-4e1c-7b8a-8f2c-0242ac120003';
     state.players[1].id = '018f2f9a-4e1c-7b8a-8f2c-0242ac120004';
     expect(findAttackMoveSource(
-      'Aerial deals 4 damage to 018f2f9a-4e1c-7b8a-8f2c-0242ac120099.',
+      { id: 'engine.log.effect_damage', params: { knowledgeId: 'aerial1', amount: 4, targetId: '018f2f9a-4e1c-7b8a-8f2c-0242ac120099', base: 4 } },
       state.players,
     )).toBeNull();
     expect(findAttackMoveSource(
-      `Aerial deals 4 damage to ${state.players[1].id}.`,
+      { id: 'engine.log.effect_damage', params: { knowledgeId: 'aerial1', amount: 4, targetId: state.players[1].id, base: 4 } },
       state.players,
     )).toBeNull();
   });
