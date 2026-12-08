@@ -9,6 +9,11 @@ export interface EffectEntry {
   lines: string[];
 }
 
+/** Newest sequence number in a projection's event list (0 when there is none). */
+function newestSequence(events: readonly { sequence: number }[]): number {
+  return events.reduce((max, event) => Math.max(max, event.sequence), 0);
+}
+
 export function useTrainingMotion(
   game: DuelView,
   root: RefObject<HTMLDivElement | null>,
@@ -27,6 +32,11 @@ export function useTrainingMotion(
   const [announcement, setAnnouncement] = useState('');
   const [caption, setCaption] = useState<string | null>(null);
   const [history, setHistory] = useState<EffectEntry[]>([]);
+  // Competitive projections carry their whole visible event list; remember the
+  // newest event sequence that already became a history line. Comparing
+  // sequences (not the list length) keeps lines from being lost when the
+  // server trims or caps that list.
+  const lastSequence = useRef(0);
   const [presenting, setPresenting] = useState(false);
   const capture = useCallback(() => {
     before.current = snapshotBoard(root.current);
@@ -74,15 +84,31 @@ export function useTrainingMotion(
       game.stateVersion <= last.stateVersion
     ) {
       if (!before.current.size) capture();
+      // Events already in the projection are history, not news.
+      lastSequence.current = Math.max(lastSequence.current, newestSequence(game.events));
       return;
     }
-    if (duelId(last) !== duelId(game)) {
+    const switched = duelId(last) !== duelId(game);
+    if (switched) {
       finish();
       setHistory([]);
       setAnnouncement('');
+      lastSequence.current = 0;
     }
     const steps = duelMotion(last, game, showPendingChoice);
     previous.current = game;
+    if ('events' in game) {
+      // A newly opened duel starts from its current sequence: only later moves are announced.
+      if (switched) lastSequence.current = newestSequence(game.events);
+      const lines = game.events
+        .filter((event) => event.sequence > lastSequence.current)
+        .flatMap((event) => (event.cues ?? []).map((cue) => describeMotion(cue, viewer)))
+        .filter(Boolean);
+      lastSequence.current = Math.max(lastSequence.current, newestSequence(game.events));
+      // PublicMatchEvent carries no turn, so lines are stamped with the current
+      // turn as an approximation (a move's own turn is not available here).
+      if (lines.length) setHistory((entries) => [...entries, { turn: game.turn, lines }]);
+    }
     const old = before.current;
     const next = snapshotBoard(root.current);
     before.current = next;

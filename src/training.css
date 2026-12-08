@@ -147,6 +147,14 @@
 .wd-action-meta { display:flex; flex-wrap:wrap; gap:20px; margin-top:5px; font-size:11px; color:var(--wd-muted); }
 .wd-action-meta>span { display:inline-flex; align-items:center; gap:5px; }
 .wd-action-buttons { display:flex; gap:7px; align-items:center; }
+/* Footer effect log: it may only use space the button row already has, so it never grows the footer. */
+.wd-action-log { margin:0; padding:0; list-style:none; font-size:11px; line-height:13px; color:#b9c2cc; overflow:hidden; }
+.wd-action-log li { display:flex; gap:6px; white-space:nowrap; }
+.wd-action-log-turn { color:var(--wd-gold); flex-shrink:0; }
+/* The ellipsis needs a shrinkable, clipping box of its own: a flex item defaults to min-width:auto, so overflow on the row never triggers. */
+.wd-action-log-line { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+/* Decision/reconnect notice under the turn callout. Effects never appear here. */
+.wd-center-prompt { max-width:min(96%,60ch); margin:0; padding:2px 8px; border-radius:5px; background:#101c25f2; color:#fff4d8; font:600 clamp(11px,1.3vw,15px)/1.18 system-ui,sans-serif; text-align:center; }
 .wd-action-context .wd-error,.wd-clock-low { color:#ffb4a5!important; }
 .wd-match-links { display:flex; justify-content:space-between; align-items:center; color:#929eac; font-size:10px; padding:0 4px 42px; }
 .wd [data-guide-target] { scroll-margin-block:190px 150px; }

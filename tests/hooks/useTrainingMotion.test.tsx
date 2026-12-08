@@ -7,6 +7,8 @@ import { createTrainingSession, HUMAN_ID } from '../../src/game/trainingSession.
 import type { GameState } from '../../src/game/types.js';
 import ActionLights from '../../src/components/game/ActionLights.js';
 import { effectScenario, resolveScenario } from '../browser/duelEffectScenarios.js';
+import { projectMatch } from '@mythicalb/wisdom-duel-engine';
+import type { ArenaProjection } from '../../src/utils/trainingMotion.js';
 
 const calls: { node: HTMLElement; frames: Keyframe[]; cancel: ReturnType<typeof vi.fn> }[] = [];
 let reduced = false;
@@ -367,4 +369,70 @@ it('finishes each admitted effect before condensing the rest of a long chain', a
   expect(sound.play.mock.calls.filter(([cue]) => cue.kind === 'attack')).toHaveLength(3);
   expect(view.getByRole('status')).toHaveTextContent('Source 7');
   expect(view.getByTestId('layer')).toBeEmptyDOMElement();
+});
+
+function ArenaBoard({ projection }: { projection: ArenaProjection }) {
+  const root = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const { history } = useTrainingMotion(projection, root, layer, 'arena', false, sound, true, 'north');
+  return <div ref={root} data-testid="arena">
+    <div ref={layer} aria-hidden="true" inert />
+    <ol data-testid="history">{history.flatMap((entry, i) => entry.lines.map((line, j) =>
+      <li key={`${i}-${j}`}>{`T${entry.turn} ${line}`}</li>))}</ol>
+  </div>;
+}
+
+describe('competitive effect history', () => {
+  it('records effect lines from new projection events', async () => {
+    const setup = await effectScenario('Earthquake');
+    const end = resolveScenario('Earthquake', setup);
+    const before = projectMatch(setup, 'north', setup.clock.updatedAt);
+    const after = projectMatch(end, 'north', end.clock.updatedAt);
+    const view = render(<ArenaBoard projection={before} />);
+    expect(view.getByTestId('history')).toBeEmptyDOMElement();
+    await act(async () => view.rerender(<ArenaBoard projection={after} />));
+    expect(view.getByTestId('history')).toHaveTextContent('Earthquake');
+    const recorded = view.getByTestId('history').querySelectorAll('li').length;
+    expect(recorded).toBeGreaterThan(0);
+    await act(async () => vi.runAllTimersAsync());
+    // A repeated poll of the same state must not append the event again.
+    await act(async () => view.rerender(<ArenaBoard projection={after} />));
+    expect(view.getByTestId('history').querySelectorAll('li')).toHaveLength(recorded);
+  });
+
+  it('clears the recorded lines when a different duel arrives', async () => {
+    const setup = await effectScenario('Earthquake');
+    const end = resolveScenario('Earthquake', setup);
+    const before = projectMatch(setup, 'north', setup.clock.updatedAt);
+    const after = projectMatch(end, 'north', end.clock.updatedAt);
+    const view = render(<ArenaBoard projection={before} />);
+    await act(async () => view.rerender(<ArenaBoard projection={after} />));
+    expect(view.getByTestId('history')).toHaveTextContent('Earthquake');
+    await act(async () => view.rerender(<ArenaBoard projection={{ ...after, matchId: 'ffffffff-0000-4000-8000-000000000009' }} />));
+    expect(view.getByTestId('history')).toBeEmptyDOMElement();
+    await act(async () => vi.runAllTimersAsync());
+  });
+
+  it('still records a new event when the projection trims its event list', async () => {
+    const setup = await effectScenario('Earthquake');
+    const end = resolveScenario('Earthquake', setup);
+    const before = projectMatch(setup, 'north', setup.clock.updatedAt);
+    const after = projectMatch(end, 'north', end.clock.updatedAt);
+    const view = render(<ArenaBoard projection={before} />);
+    await act(async () => view.rerender(<ArenaBoard projection={after} />));
+    const recorded = view.getByTestId('history').querySelectorAll('li').length;
+    expect(recorded).toBeGreaterThan(0);
+    // A server-side cap can shorten the list while sequence numbers keep
+    // climbing; a cursor that counts events.length would call this "nothing new".
+    const last = after.events.at(-1)!;
+    const trimmed = {
+      ...after,
+      stateVersion: after.stateVersion + 1,
+      events: [{ ...last, sequence: last.sequence + 1, cues: last.cues ?? [] }],
+    };
+    expect(trimmed.events.length).toBe(1);
+    await act(async () => view.rerender(<ArenaBoard projection={trimmed} />));
+    expect(view.getByTestId('history').querySelectorAll('li').length).toBeGreaterThan(recorded);
+    await act(async () => vi.runAllTimersAsync());
+  });
 });

@@ -128,7 +128,9 @@
 .wd-target-backdrop .wd-dialog h2 { font-size:19px; }
 .wd-target-backdrop .wd-effect-choices { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
 .wd-target-backdrop .wd-effect-choice { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:3px 8px; }
-.wd-target-backdrop .wd-effect-choice img,.wd-target-backdrop .wd-effect-art { display:inline-block; width:30px; height:36px; margin:0; object-fit:cover; overflow:hidden; }
+/* Only the dedicated thumbnail wrapper is sized here. A bare `img` selector would also hit
+   the artwork inside DigitalCardFace/PlayCardFace and override its crop transform. */
+.wd-target-backdrop .wd-effect-art { display:inline-block; width:30px; height:36px; margin:0; object-fit:cover; overflow:hidden; }
 .wd-classic-summary {position:sticky;top:0;z-index:5;background:#102126f5;padding:6px 10px;border-inline-start:2px solid #ccb785;}
 @media (max-height:600px), (max-width:767px) {
   .wd-action-context:has(.wd-effect-summary) .wd-idle-hint {display:none;}

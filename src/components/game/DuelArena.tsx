@@ -48,8 +48,8 @@ export function PowerMedallion({ power, side, owner, label, handSize, actions }:
   </div>;
 }
 
-export function TurnCallout({ turn, playerId, label, complete, detail }: { turn: number; playerId: string; label: string; complete?: boolean; detail?: string }) {
+export function TurnCallout({ turn, playerId, label, complete, prompt }: { turn: number; playerId: string; label: string; complete?: boolean; prompt?: string }) {
   const callout = <div className="wd-turn"><span>Turn {turn}</span><strong key={`${turn}/${playerId}`} className={complete ? undefined : 'wd-turn-callout'}>{label}</strong></div>;
-  if (detail === undefined) return callout;
-  return <div className="wd-center-decision">{callout}<p className="wd-center-effect" role="status" aria-label="Latest effects">{detail}</p></div>;
+  if (!prompt) return callout;
+  return <div className="wd-center-decision">{callout}<p className="wd-center-prompt" role="status" aria-label="Prompt">{prompt}</p></div>;
 }

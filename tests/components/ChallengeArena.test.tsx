@@ -56,6 +56,30 @@ describe('weekly challenge arena', () => {
     expect(screen.getByText('Opponent’s turn')).not.toBe(callout);
   });
 
+  it('shows a decision prompt under the callout and nothing when there is none', () => {
+    const { container, rerender } = render(<TurnCallout turn={2} playerId="north" label="Your turn" />);
+    expect(container.querySelector('.wd-center-decision')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(<TurnCallout turn={2} playerId="north" label="Your turn" prompt="" />);
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(<TurnCallout turn={2} playerId="north" label="Your turn" prompt="Waiting for a response." />);
+    const prompt = screen.getByRole('status');
+    expect(prompt).toHaveTextContent('Waiting for a response.');
+    expect(prompt).toHaveClass('wd-center-prompt');
+    expect(container.querySelector('.wd-center-effect')).toBeNull();
+    expect(screen.queryByLabelText('Latest effects')).toBeNull();
+  });
+
+  it('keeps effect lines out of the board centre', async () => {
+    const { actor, projection } = await fixture();
+    page(projection, actor);
+    expect(document.querySelector('.wd-center-effect')).toBeNull();
+    expect(document.querySelector('.wd-center-decision')).toBeNull();
+    expect(screen.queryByLabelText('Latest effects')).toBeNull();
+    // Without layout measurements (jsdom) the footer log shows no lines.
+    expect(screen.getByRole('log', { name: 'Recent actions' })).toBeEmptyDOMElement();
+  });
+
   it('displays the revealed hand for Serpent and submits the chosen opaque key', async () => {
     const snapshot = resolveScenario('Serpent', await effectScenario('Serpent', now), now);
     const projection = projectMatch(snapshot, 'north', now);

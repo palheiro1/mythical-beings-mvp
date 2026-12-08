@@ -341,7 +341,8 @@ describe('public practice journey', () => {
     act(() => option.focus());
     expect(document.querySelector('.wd-choice-pointer')).toBeInTheDocument();
     const choices = within(screen.getByRole('dialog')).getAllByRole('button').map(choice => choice.textContent);
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rules' }));
+    // Rules live in the arena header (shared with every dialog), not inside the effect dialog.
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Duel rules');
     expect(document.querySelector('.wd-choice-pointer')).toBeNull();
     act(() => { vi.advanceTimersByTime(30_000); }); click('Resume duel');

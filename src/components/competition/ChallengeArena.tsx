@@ -1,5 +1,8 @@
 import { useTrainingMotion } from '../../hooks/useTrainingMotion.js';
+import { useActionLogLines } from '../../hooks/useActionLogLines.js';
 import { ArenaHeader, DuelArena, PowerMedallion, TurnCallout } from '../game/DuelArena.js';
+import ActionLog from '../game/ActionLog.js';
+import { flattenHistory } from '../../utils/actionLog.js';
 import type { ArenaProjection } from '../../utils/trainingMotion.js';
 import { useTrainingAudio } from '../../hooks/useTrainingAudio.js';
 import TrainingSoundControls from '../training/TrainingSoundControls.js';
@@ -77,6 +80,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
   const layer = useRef<HTMLDivElement>(null);
   const audio = useTrainingAudio(false);
   const motion = useTrainingMotion(projection, root, layer, `${tab}:${direct}`, false, audio.presentation, !observer, observer ? 'spectator' : seat);
+  const logLines = useActionLogLines(root);
   const { outcome, pendingEffect: pending } = projection;
   const suspended = Boolean(projection.clock.suspendedAt);
   const countdown = useStartCountdown(projection.clock.startsAt, projection.serverNow);
@@ -120,7 +124,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
           player: <PowerMedallion owner={seat} side="player" label={observer ? 'Player 1' : 'Your'} power={mine.power} actions={myTurn && !outcome ? lights : undefined} />,
           opponent: <PowerMedallion owner={rival.id} side="opponent" label={observer ? 'Player 2' : 'Opponent’s'} power={rival.power} handSize={rival.hand.count} actions={!myTurn && !outcome ? lights : undefined} />,
           turn: <TurnCallout turn={projection.turn} playerId={choosing ?? projection.currentPlayerId} label={turnLabel} complete={!!outcome}
-            detail={projection.clock.reconnectFor ? (projection.clock.reconnectFor === seat ? 'Reconnect and make a move before the grace timer expires.' : 'Waiting for your opponent to reconnect.') : pending?.prompt || (choosing !== projection.currentPlayerId && !pregame && !outcome ? 'Waiting for a response.' : motion.summary || '')} />,
+            prompt={projection.clock.reconnectFor ? (projection.clock.reconnectFor === seat ? 'Reconnect and make a move before the grace timer expires.' : 'Waiting for your opponent to reconnect.') : pending?.prompt || (choosing !== projection.currentPlayerId && !pregame && !outcome ? 'Waiting for a response.' : '')} />,
         }}
         creatureAction={observer ? undefined : (creature, knowledge) => {
           const handInstanceId = selected?.instanceId;
@@ -163,6 +167,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
       <div className="wd-action-context">
 
         <p className={error ? 'wd-error' : motion.summary && !selected && !pending ? 'wd-idle-hint' : undefined} role={error ? 'alert' : 'status'}>{message}</p>
+        <ActionLog entries={flattenHistory(motion.history, 8)} lines={logLines} />
         <div className="wd-action-meta">
           <span>{canAct ? `${actionsLeft} / ${projection.actionsPerTurn} actions left` : modeName}</span>
 

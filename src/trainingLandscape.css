@@ -79,6 +79,7 @@
  .wd-action-context { min-width:0; width:auto; padding:0; }
  .wd-action-context>p { font-size:10px; line-height:12px; max-height:24px; overflow:auto; }
  .wd-action-meta { gap:8px; margin-top:2px; font-size:10px; }
+ .wd-action-log { font-size:10px; line-height:12px; }
  .wd-action-buttons { width:auto; flex-shrink:0; gap:4px; }
  .wd-action-buttons .wd-button { min-height:44px; padding:7px 10px; font-size:12px; }
  .wd-action-buttons .wd-button svg { display:none; }
