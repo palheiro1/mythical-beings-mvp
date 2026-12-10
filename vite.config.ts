@@ -81,8 +81,12 @@ export default defineConfig(({ command, mode }) => {
               return 'vendor-supabase'
             }
 
-            if (id.includes('/viem/') || id.includes('/ox/')) {
+            if (id.includes('/viem/')) {
               return 'vendor-web3'
+            }
+
+            if (id.includes('/ox/')) {
+              return 'vendor-web3-ox'
             }
 
             if (id.includes('/@noble/') || id.includes('/@scure/')) {

@@ -2,7 +2,7 @@
 // Deals five random creature ids to each human participant in a Play Hub session.
 /// <reference lib="deno.ns" />
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.108.2";
-import { decodeFunctionResult, encodeFunctionData } from "npm:viem@2.43.1";
+import { decodeFunctionResult, encodeFunctionData } from "npm:viem@2.58.10";
 import {
   isMultiplayerReleaseEnabled,
   MULTIPLAYER_DISABLED_CODE,
