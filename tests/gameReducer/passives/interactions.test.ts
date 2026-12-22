@@ -177,6 +177,7 @@ describe('Passive Interactions', () => {
       initialState.players[0].hand = [waterCard];
       initialState.players[0].creatures.find(c => c.id === 'adaro')!.currentWisdom = 1;
 
+      initialState.market[0] = createTestKnowledge('aquatic2');
       const initialHandSize = initialState.players[0].hand.length; // 1
       const initialMarketSize = initialState.market.length;
       const initialDiscardSize = initialState.discardPile.length;
@@ -196,15 +197,18 @@ describe('Passive Interactions', () => {
       expect(result.log).toContain(`[Passive Effect] Adaro (Owner: ${p1Id}) triggers free draw.`);
       expect(result.log).toContain(`[Passive Effect] ${p1Id} drew ${cardToDraw.name} from Market due to Adaro passive.`);
 
-      // Check Inkanyamba effect (discard)
-      // Market: -1 Adaro draw, +1 refill, (-1 Inkanyamba discard, +1 refill IF IMPLEMENTED) = Net 0 change currently
-      // TODO: Implement AFTER_PLAYER_DRAW trigger for passive draws (Zhar, Adaro).
-      expect(result.market.length).toBe(initialMarketSize);
-      expect(result.discardPile.length).toBe(initialDiscardSize); // Should be +1 if Inkanyamba triggered - Adjusting expectation
-      // expect(result.discardPile).toEqual(expect.arrayContaining([
-      //   expect.objectContaining({ instanceId: cardToDiscard.instanceId })
-      // ])); // Expectation commented out until fixed
-      // expect(result.log).toContain(`[Passive Effect] Inkanyamba (Owner: ${p1Id}) discards ${cardToDiscard.name} from Market.`); // Log check commented out until fixed
+      // The free draw offers a choice from the refilled Market before any discard.
+      expect(result.market).toHaveLength(initialMarketSize);
+      expect(result.discardPile).toHaveLength(initialDiscardSize);
+      expect(result.pendingEffect).toMatchObject({ type: 'chooseMarketDiscard', optional: true });
+      const effect = result.pendingEffect!;
+      const chosen = result.market[0];
+      const resolved = gameReducer(result, { type: 'RESOLVE_PENDING_EFFECT',
+        payload: { playerId: p1Id, resolution: { effectId: effect.id, choice: effect.choices[0] } } });
+      expect(resolved.discardPile.at(-1)?.instanceId).toBe(chosen.instanceId);
+      expect(resolved.market).toHaveLength(initialMarketSize);
+      expect(resolved.actionsTakenThisTurn).toBe(1);
+      expect(resolved.pendingEffect).toBeNull();
     });
   });
 

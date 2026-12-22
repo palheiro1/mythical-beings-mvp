@@ -8,6 +8,33 @@ import { effectScenario, resolveScenario } from './browser/duelEffectScenarios.j
 
 const now = '2026-01-01T12:00:00Z';
 describe('effects as received by a duel participant', () => {
+  it('offers both free Water bonuses after discarding the sixth card and passes once', async () => {
+    const name = 'Adaro + Delphinidae';
+    let m = resolveScenario(name, await effectScenario(name, now), now);
+    const decide = (choice?: string) => {
+      const effect = projectMatch(m, 'north', now).pendingEffect!;
+      expect(projectMatch(m, 'south', now).pendingEffect).toBeNull();
+      m = advanceMatch(m, 'north', {
+        protocolVersion: COMMAND_PROTOCOL_V2, matchId: m.state.gameId, commandId: crypto.randomUUID(),
+        expectedVersion: m.version, command: { type: 'resolve_pending_effect', effectId: effect.id,
+          ...(choice ? { choiceKey: choice } : { skip: true }) },
+      }, now);
+    };
+    expect(m.state.pendingEffect?.type).toBe('chooseMarketDraw');
+    decide('choice-1');
+    expect(m.state.pendingEffect?.type).toBe('discardToHandLimit');
+    decide('choice-6');
+    expect(m.state.pendingEffect?.type).toBe('chooseMarketDiscard');
+    decide('choice-1');
+    expect(m.state.pendingEffect?.type).toBe('chooseMarketDiscard');
+    expect(m.clock.runningPlayerId).toBe('north');
+    decide();
+    expect(m.state.players[0].hand).toHaveLength(5);
+    expect(m.state.pendingEffect).toBeNull();
+    expect(m.clock.runningPlayerId).toBe('south');
+    expect(m.state.actionsTakenThisTurn).toBe(0);
+  });
+
   it('explains a zero-Wisdom Earthquake to both players without reporting a block', async () => {
     const setup = await effectScenario('Earthquake', now);
     const creature = setup.state.players[0].creatures[0];

@@ -1,5 +1,5 @@
 import { COMPETITIVE_CATALOG } from '@mythicalb/wisdom-duel-engine/competitive';
-import { gameReducer, initializeGame } from './state.js';
+import { finishByForfeit, gameReducer, initializeGame } from './state.js';
 import { createGameRandomState } from './random.js';
 import { isValidAction, type RuleValidationResult } from './rules.js';
 import type { EngineMessage } from '@mythicalb/wisdom-duel-engine/messages';
@@ -97,7 +97,7 @@ export function trainingSessionReducer(session: TrainingSession, event: Training
   }
   if (session.game.phase === 'gameOver') return session;
   if (event.type === 'resign') return { ...session, resigned: true, selectedId: null,
-    game: { ...session.game, winner: BOT_ID, phase: 'gameOver', pendingEffect: null, presentationCues: [],
+    game: { ...finishByForfeit(session.game, HUMAN_ID, 'resign'), presentationCues: [],
       log: [...session.game.log, '@training.resigned'] } };
 
   if (event.type !== 'play') return session;

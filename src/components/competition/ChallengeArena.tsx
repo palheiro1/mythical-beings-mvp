@@ -93,7 +93,10 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
   const countdown = useStartCountdown(projection.clock.startsAt, projection.serverNow);
   const pregame = projection.clock.waitingForBoards || typeof countdown === 'number';
   const choosing = projection.decisionPlayerId ?? (!pregame && !suspended && !outcome ? projection.clock.runningPlayerId : null);
-  const canDecide = !pregame && Boolean(send) && !observer && !sending && !retryable && !suspended && !outcome && choosing === playerId;
+  const canConcede = Boolean(send) && !observer && !outcome && !suspended && !pregame;
+  const concede = canConcede && <button type="button" className="wd-icon-button" aria-label={t('competitive.aria.concede')}
+    title={t('competitive.aria.concede')} disabled={sending || retryable} onClick={() => setDialog('resign')}><Flag size={17} /></button>;
+  const canDecide = dialog !== 'resign' && !pregame && Boolean(send) && !observer && !sending && !retryable && !suspended && !outcome && choosing === playerId;
   const canAct = canDecide && !pending && projection.phase === 'action' && projection.currentPlayerId === playerId;
   const actionsLeft = Math.max(0, projection.actionsPerTurn - projection.actionsTakenThisTurn);
   const canSpend = canAct && actionsLeft > 0;
@@ -186,7 +189,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
         {selected ? <button type="button" className="wd-icon-button" aria-label={t('competitive.aria.cancelSelection')} onClick={() => setSelectedId(null)}><X size={18} /></button> : null}
         <button type="button" className="wd-discard-button" data-motion-anchor="discard" aria-label={t('competitive.aria.discard')} onClick={() => setDialog('discard')}><Layers size={17} /><span>{projection.discardPile.length}</span><span className="wd-discard-label">{t('competitive.aria.discardLabel')}</span></button>
         <button type="button" className="wd-icon-button" aria-label={t('table.gameHistory')} onClick={() => setDialog('history')}><History size={18} /></button>
-        {!observer && !outcome && !suspended && !pregame ? <button type="button" className="wd-icon-button" aria-label={t('competitive.aria.concede')} disabled={sending || retryable} onClick={() => setDialog('resign')}><Flag size={17} /></button> : null}
+        {!hasPendingDialog && concede}
         {observer ? null : retryable ? <button type="button" className="wd-button wd-button-primary" disabled={sending} onClick={() => void send?.()}>{t('competitive.aria.retry')}</button>
           : outcome ? <button type="button" className="wd-button wd-button-primary" onClick={() => setResultDismissed(false)}>{t('competitive.aria.viewResult')}</button>
             : <button type="button" className="wd-button wd-button-primary" disabled={!canAct} onClick={() => void play({ type: 'end_turn' })}>{t('history.endTurn')} <ArrowRight size={16} /></button>}
@@ -206,7 +209,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
     </TrainingDialog> : null}
 
     {hasPendingDialog && pending ? <section className="wd-live-choice" aria-label={t('competitive.pending.aria')}>
-      <p>{localizePendingPrompt(t, pending)}</p>
+      <div className="wd-choice-heading"><p>{localizePendingPrompt(t, pending)}</p>{concede}</div>
       <DuelTargetChoices view={projection} board={root} className="wd-effect-choices">{pending.choices.map((choice, index) => {
         const handDiscard = pending.type === 'chooseOpponentHandDiscard' && choice.kind === 'hand';
         return <button type="button" key={choice.key} data-choice-index={index} className="wd-effect-choice"
@@ -224,7 +227,7 @@ export default function ChallengeArena({ projection, playerId, lobbyPath, casual
       {observer ? null : retryable ? <button type="button" className="wd-button wd-button-primary" disabled={sending} onClick={() => void send?.()}>{t('competitive.aria.retry')}</button> : null}
     </section> : null}
 
-    {!hasPendingDialog && !hasResultDialog && dialog === 'resign' && !outcome && !suspended ? <TrainingDialog title={t('competitive.resign.title')} onClose={() => setDialog(null)}>
+    {canConcede && dialog === 'resign' ? <TrainingDialog title={t('competitive.resign.title')} onClose={() => setDialog(null)}>
       <p>{projection.mode === 'wager' ? t('competitive.resign.wager') : t('competitive.resign.normal')}</p>
       <div className="wd-dialog-actions"><button type="button" className="wd-button wd-button-primary" disabled={sending || retryable}
         onClick={() => { setDialog(null); void play({ type: 'resign' }); }}>{t('competitive.resign.confirm')}</button></div>
