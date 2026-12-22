@@ -35,6 +35,15 @@ Where the board offers **Rotate a Knowledge card**, you can spend an action to a
 
 Choose **End Turn** to finish early. Spending your last action normally ends the turn after pending choices resolve.
 
+## When effects overlap
+
+- If you draw a sixth card, discard any one of the six. You may discard the card you just drew.
+- With **Inkanyamba**, each Water card you draw earns an optional Market discard, even if you immediately discard that Water card. Playing a Water card alone gives no bonus. The Market refills after each draw or discard when possible.
+- If you play **Delphinidae** on **Adaro**, Adaro draws first. Then choose from the refilled Market for Delphinidae. Resolve the hand limit, then each Inkanyamba option in turn. These draws and decisions cost no extra actions.
+- When **Kyzy** and **Serpent** affect the same hand, Kyzy discards first. Serpent lets you choose from the original cards still there. If none remain, play continues without a choice.
+
+Either player can concede during a choice. Concession or expiry of a total match clock ends the duel without choosing a discard for the player. When an ordinary turn timer runs out after drawing, the game chooses the first required discard, skips optional choices and passes the turn.
+
 ## Reading effects
 
 | Wording | When it applies |

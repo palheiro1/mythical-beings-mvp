@@ -1,3 +1,4 @@
+import { assertGameStateInvariants } from '@mythicalb/wisdom-duel-engine';
 import { describe, expect, it } from 'vitest';
 import { BOT_ID, HUMAN_ID, createTrainingSession, trainingSessionReducer as reduce, validateTrainingAction, type TrainingSession, type TrainingAction } from '../src/game/trainingSession.js';
 import { GUIDED_TEAM } from '../src/utils/trainingMode.js';
@@ -118,6 +119,25 @@ describe('guided practice uses the real game engine', () => {
     s = reduce(s, { type:'continue' });
     expect(s.game).toBe(before); expect(s.tutorialCompleted).toBe(false); expect(s.game.winner).toBe(null);
   });
+  it('ends a practice game during a mandatory discard without moving a card', () => {
+    const initial = createTrainingSession(['inkanyamba', 'adaro', 'kyzy'], 'free', 'test-limit');
+    initial.game.currentPlayerIndex = 0;
+    const { market, knowledgeDeck } = initial.game;
+    const water = knowledgeDeck.findIndex(c => c.element === 'water');
+    [market[0], knowledgeDeck[water]] = [knowledgeDeck[water], market[0]];
+    initial.game.players[0].hand.push(...knowledgeDeck.splice(0, 5));
+    const six = draw(initial);
+    expect(six.game.pendingEffect?.type).toBe('discardToHandLimit');
+    expect(six.game.deferredEffects).toHaveLength(1);
+    const final = reduce(six, { type: 'resign' });
+    expect(final.game.players).toEqual(six.game.players);
+    expect(final.game.pendingEffect).toBeNull();
+    expect(final.game.deferredEffects).toBeUndefined();
+    expect(final.game.cancelledHandLimit).toMatchObject({ playerId: HUMAN_ID, reason: 'resign' });
+    expect(final.game.winner).toBe(BOT_ID);
+    assertGameStateInvariants(final.game);
+  });
+
   it('concedes once and rejects subsequent gameplay', () => {
     const s = reduce(start(), { type:'resign' });
     expect(s.game.phase).toBe('gameOver'); expect(s.game.winner).toBe(BOT_ID);

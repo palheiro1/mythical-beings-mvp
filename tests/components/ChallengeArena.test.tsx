@@ -27,6 +27,61 @@ function page(projection: CompetitiveProjection, actor: string) {
 }
 
 describe('weekly challenge arena', () => {
+  it.each(['north', 'south'])('lets %s cancel or confirm concession during a sixth-card discard', async actor => {
+    const snapshot = resolveScenario('Inkanyamba', await effectScenario('Inkanyamba', now), now);
+    const view = projectMatch(snapshot, actor, now);
+    const send = page(view, actor);
+    const choice = screen.queryByRole('region', { name: 'Resolve the card effect' });
+    const flag = screen.getByRole('button', { name: 'Concede match' });
+    if (actor === 'north') {
+      expect(view.pendingEffect?.type).toBe('discardToHandLimit');
+      expect(choice).toContainElement(flag);
+      expect(choice?.querySelectorAll('[data-choice-index]')).toHaveLength(6);
+    } else {
+      expect(choice).toBeNull();
+    }
+    fireEvent.click(flag);
+    expect(screen.getByRole('dialog', { name: 'Concede match' })).toHaveTextContent('Conceding records a loss');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    if (choice) expect(choice.querySelectorAll('[data-choice-index]')).toHaveLength(6);
+    fireEvent.click(flag);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm concession' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'resign' });
+  });
+
+  it('keeps the wager warning and blocks concession during a pending retry', async () => {
+    const snapshot = resolveScenario('Inkanyamba', await effectScenario('Inkanyamba', now), now);
+    const projection = projectMatch(snapshot, 'north', now);
+    projection.mode = 'wager';
+    const send = vi.fn();
+    const arena = (retryable: boolean) => <MemoryRouter><ChallengeArena projection={projection} playerId="north"
+      lobbyPath="/" sending={false} retryable={retryable} error="" send={send} /></MemoryRouter>;
+    const { rerender } = render(arena(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Concede match' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Conceding loses the wager and one staked card.');
+    rerender(arena(true));
+    expect(screen.getByRole('button', { name: 'Confirm concession' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Concede match' })).toBeDisabled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('shows only surviving Serpent targets and submits the second duplicate by key', async () => {
+    const snapshot = resolveScenario('Kyzy + Serpent', await effectScenario('Kyzy + Serpent', now), now);
+    const view = projectMatch(snapshot, 'north', now);
+    const send = page(view, 'north');
+    const panel = within(screen.getByRole('region', { name: 'Resolve the card effect' }));
+    expect(panel.queryByRole('button', { name: 'Discard Fire' })).toBeNull();
+    const options = panel.getAllByRole('button', { name: 'Discard Lupus' });
+    expect(options).toHaveLength(2);
+    fireEvent.click(options[1]);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      type: 'resolve_pending_effect', effectId: view.pendingEffect!.id, choiceKey: 'choice-2',
+    });
+  });
+
   it('counts down on the board, then enables actions and keeps the opposing hand size visible', async () => {
     const {projection, actor} = await fixture();
     const rival = projection.players.find(p => p.id !== actor)!;

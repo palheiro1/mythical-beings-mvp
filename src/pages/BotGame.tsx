@@ -84,6 +84,9 @@ function PracticeMatch({ team, mode, gameId, rulesOpen, openRules, resumeDuel, o
   const playerTurn = game.currentPlayerIndex === 0;
   const isMyTurn = playerTurn && game.phase === 'action';
   const gameOver = game.phase === 'gameOver';
+  const choosingTarget = pending?.playerId === HUMAN_ID && !lessonBonus && !rulesOpen && !inspection && !presenting;
+  const concede = !gameOver && <button type="button" className="wd-icon-button" aria-label={t('training.concedeMatchAria')}
+    title={t('training.concedeMatchAria')} onClick={() => setDialog('resign')}><Flag size={17} /></button>;
   const lastSoundTurn = useRef(game.turn);
   const resultSoundPlayed = useRef(false);
   useEffect(() => {
@@ -198,7 +201,7 @@ function PracticeMatch({ team, mode, gameId, rulesOpen, openRules, resumeDuel, o
         {selected && <button className="wd-icon-button" aria-label={t('training.cancelSelection')} onClick={() => dispatch({ type: 'select', instanceId: null })}><X size={18} /></button>}
         <button className="wd-discard-button" data-motion-anchor="discard" aria-label={t('training.discardCount', { count: game.discardPile.length })} onClick={() => setDialog('discard')}><Layers size={17} /><span>{game.discardPile.length}</span><span className="wd-discard-label">{t('motion.discards')}</span></button>
         <button className="wd-icon-button" aria-label={t('training.gameHistory')} onClick={() => setDialog('history')}><History size={18} /></button>
-        {!gameOver && <button className="wd-icon-button" aria-label={t('training.concedeMatchAria')} onClick={() => setDialog('resign')}><Flag size={17} /></button>}
+        {!choosingTarget && concede}
         {gameOver ? <button className="wd-button wd-button-primary" onClick={() => setResultDismissed(false)}>{t('training.viewResult')}</button> : <button className={`wd-button wd-button-primary ${guide === 'end' ? 'is-highlighted' : ''} ${glowTarget === 'end' ? 'wd-guide-glow' : ''}`} data-guide-target="end" disabled={!isMyTurn || (!!pending && !lessonBonus) || (paused && guide !== 'end')} onClick={endTurn}>{t('history.endTurn')} <ArrowRight size={16} /></button>}
       </div>
     </footer>
@@ -219,8 +222,8 @@ function PracticeMatch({ team, mode, gameId, rulesOpen, openRules, resumeDuel, o
         <Link className="wd-button" to="/how-to-play" target="_blank" rel="noopener">{t('training.rules.fullRules')}</Link>
       </div>
     </TrainingDialog>}
-    {pending?.playerId === HUMAN_ID && !lessonBonus && !rulesOpen && !inspection && !presenting && <TrainingDialog showBoard title={localizePendingPromptSource(t, pending) || t('training.pending.chooseTarget')}>
-      <p>{localizePendingPrompt(t, pending)}</p>
+    {choosingTarget && dialog !== 'resign' && <TrainingDialog showBoard title={localizePendingPromptSource(t, pending) || t('training.pending.chooseTarget')}>
+      <div className="wd-choice-heading"><p>{localizePendingPrompt(t, pending)}</p>{concede}</div>
       <DuelTargetChoices view={game} board={containerRef} className="wd-effect-choices">{pending.choices.map((choice, index) => { const targetCard = getPendingEffectCard(game, choice); const choiceLabel = targetCard ? localizeCardName(t, targetCard.id, choice.label) : choice.label; return <button key={index} data-choice-index={index} className="wd-effect-choice" onClick={() => onAction({ type: 'RESOLVE_PENDING_EFFECT', payload: { playerId: HUMAN_ID, resolution: { effectId: pending.id, choice } } })}>{directCards && targetCard ? <span className="wd-effect-art"><PlayCardFace card={targetCard} /></span> : choice.image && <CardFaceByImage src={choice.image} alt={choiceLabel} card={targetCard} className="mx-auto mb-2 w-[100px]" />}<span>{choiceLabel}</span></button>; })}</DuelTargetChoices>
       <div className="wd-dialog-actions">
         {pending.optional && <button className="wd-button" onClick={() => onAction({ type: 'RESOLVE_PENDING_EFFECT', payload: { playerId: HUMAN_ID, resolution: { effectId: pending.id, skip: true } } })}>{t('training.pending.skipEffect')}</button>}
@@ -228,7 +231,7 @@ function PracticeMatch({ team, mode, gameId, rulesOpen, openRules, resumeDuel, o
     </TrainingDialog>}
     {dialog === 'discard' && !pending && (!gameOver || resultDismissed) && <TrainingDialog title={t('training.dialogs.discard')} onClose={() => setDialog(null)}><p>{game.discardPile.length ? t('training.dialogs.discardSummary', { count: game.discardPile.length }) : t('training.dialogs.discardEmpty')}</p><div className="wd-discard-grid">{[...game.discardPile].reverse().map(card => <button key={card.instanceId} className="wd-discard-card" aria-label={t('training.dialogs.inspectDiscarded', { name: localizeCardName(t, card.id, card.name) })} onClick={() => { setDialog(null); setInspection(card); }}><PlayCardFace card={card} /><span>{localizeCardName(t, card.id, card.name)}</span></button>)}</div></TrainingDialog>}
     {dialog === 'history' && !pending && (!gameOver || resultDismissed) && <TrainingDialog title={t('training.gameHistory')} onClose={() => setDialog(null)}><ol className="wd-history">{history.map((entry, i) => <li key={i}>{t('game.turn', { turn: entry.turn })}<ul>{entry.lines.map((line, j) => <li key={j}>{line}</li>)}</ul></li>)}</ol><details><summary>{t('training.gameLog')}</summary><ol className="wd-history">{game.log.map((entry, index) => <li key={index}>{formatLogEntry(entry, game.logMessages?.[index], { [HUMAN_ID]: t('game.you'), [BOT_ID]: t('game.bot') }, t)}</li>)}</ol></details></TrainingDialog>}
-    {dialog === 'resign' && !pending && !gameOver && <TrainingDialog title={t('training.resign.title')} onClose={() => setDialog(null)}><p>{t('training.resign.body')}</p><div className="wd-dialog-actions"><button className="wd-button" onClick={() => setDialog(null)}>{t('training.resign.keepPlaying')}</button><button className="wd-button wd-button-primary" onClick={() => { setDialog(null); dispatch({ type: 'resign' }); }}>{t('training.resign.concede')}</button></div></TrainingDialog>}
+    {dialog === 'resign' && !gameOver && <TrainingDialog title={t('training.resign.title')} onClose={() => setDialog(null)}><p>{t('training.resign.body')}</p><div className="wd-dialog-actions"><button className="wd-button" onClick={() => setDialog(null)}>{t('training.resign.keepPlaying')}</button><button className="wd-button wd-button-primary" onClick={() => { setDialog(null); dispatch({ type: 'resign' }); }}>{t('training.resign.concede')}</button></div></TrainingDialog>}
     {gameOver && !rulesOpen && !resultDismissed && !inspection && !presenting && <TrainingDialog title={session.resigned ? t('training.result.conceded') : game.winner === HUMAN_ID ? t('training.result.victory') : game.winner === BOT_ID ? t('training.result.botWins') : t('training.result.draw')} onClose={() => setResultDismissed(true)}>
       <p className="wd-eyebrow">{t('training.result.eyebrow', { turn: game.turn })}</p><div className="wd-result-score"><span>{t('game.you')} <strong>{Math.max(0, player.power)}</strong></span><span>{t('game.power')}</span><span>{t('game.bot')} <strong>{Math.max(0, bot.power)}</strong></span></div>
       <p>{game.winner === HUMAN_ID ? t('training.result.winBody') : t('training.result.loseBody')}</p>

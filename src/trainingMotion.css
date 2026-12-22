@@ -108,7 +108,10 @@
 .wd-creature-slot>.wd-board-status {position:absolute; bottom:12%; inset-inline:0; z-index:2;}
 .wd-history ul { margin:2px 0 8px 14px; list-style:disc; }
 @media (max-height:600px) { .wd-cue-badge {font-size:11px;padding:3px 6px} .wd-cue-badge small {font-size:10px} .wd-effect-summary {font-size:11px;} }
-.wd-live-choice { position:fixed; z-index:55; inset:auto max(10px,5vw) 12px; padding:10px 14px; background:#12252afa; border:1px solid #c8ab76; border-radius:8px; box-shadow:0 6px 16px #071013ba; color:#f8f0da; }
+.wd-live-choice { position:fixed; z-index:55; max-height:calc(100dvh - 24px); overflow-y:auto; inset:auto max(10px,5vw) 12px; padding:10px 14px; background:#12252afa; border:1px solid #c8ab76; border-radius:8px; box-shadow:0 6px 16px #071013ba; color:#f8f0da; }
+:is(.wd-live-choice, .wd-target-backdrop) .wd-choice-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.wd-choice-heading .wd-icon-button {flex:none;}
+.wd-choice-heading p {margin:0;}
 .wd-live-choice .wd-effect-choices {display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
 .wd-live-choice:has(.wd-discard-option-art) {
   inset-inline:0; width:max-content; max-width:calc(100% - 24px); margin-inline:auto;
